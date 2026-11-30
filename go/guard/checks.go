@@ -273,6 +273,12 @@ func (e *Engine) checkCaps(a Action, h *historyReader, at time.Time, in checkInp
 	// _limits_for). A per-action limit applies only to a class with a
 	// window limit, as above.
 	cap, windowSource := e.limitFor(CapsKeyWindow, class, at, packCap)
+	// A period the host leaves unchecked is not compared: its source says so
+	// (WithUncheckedCaps), and nothing below reads its limit.
+	windowUnchecked := e.uncheckedCaps[CapsKeyWindow]
+	if windowUnchecked {
+		cap, windowSource = 0, LimitSource{Source: LimitSourceUnchecked}
+	}
 	engineAmount, amountReads := a.engineAmount()
 	rd = append(rd, amountReads...)
 	if engineAmount == nil {
@@ -315,7 +321,10 @@ func (e *Engine) checkCaps(a Action, h *historyReader, at time.Time, in checkInp
 	members := []canon.Member{canon.M("fold", canon.Str(e.capsFold.digest)),
 		canon.M("fold_key", canon.Obj(canon.M("path", canon.Str(e.capsFold.key)), canon.M("value", canon.Str(keyValue)))),
 		canon.M("weekly_spend_minor", canon.Int(spend)), canon.M("amount_minor", canon.Int(amount)),
-		canon.M("cap_minor", canon.Int(cap)), canon.M("projected_minor", canon.Int(projected))}
+		canon.M("projected_minor", canon.Int(projected))}
+	if !windowUnchecked {
+		members = slices.Insert(members, 4, canon.M("cap_minor", canon.Int(cap)))
+	}
 	if unreadable > 0 {
 		// caps.py: the evidence names how many, read only on a per-action
 		// failure, which still stands.
@@ -344,8 +353,13 @@ func (e *Engine) checkCaps(a Action, h *historyReader, at time.Time, in checkInp
 	if in.coverage != "" {
 		windowPending = in.coverage
 	}
+	if windowUnchecked {
+		// No window total is compared, so a history too short or an act
+		// whose spend cannot be read leaves nothing unevaluated.
+		windowPending = ""
+	}
 	r := Pass
-	facts := CapsFacts{SpendMinorAgrees: agrees, WindowMinor: cap, AmountMinor: amount, WeeklySpendMinor: spend, ProjectedMinor: projected,
+	facts := CapsFacts{SpendMinorAgrees: agrees, WindowMinor: cap, WindowUnchecked: windowUnchecked, AmountMinor: amount, WeeklySpendMinor: spend, ProjectedMinor: projected,
 		Fold: method, FoldKey: e.capsFold.key, KeyValue: keyValue, WindowDuration: e.capsFold.windowSpec, UncheckedInWindow: unchecked,
 		ExecutedInWindow: executed}
 	if in.moneyInExcluded > 0 {
@@ -354,7 +368,11 @@ func (e *Engine) checkCaps(a Action, h *historyReader, at time.Time, in checkInp
 	perActionAmount := amount
 	packPerAction, hasPerAction := e.perActionMinor[class]
 	perAction, perActionSource := e.limitFor(CapsKeyPerAction, class, at, packPerAction)
-	if hasPerAction {
+	perActionUnchecked := hasPerAction && e.uncheckedCaps[CapsKeyPerAction]
+	if perActionUnchecked {
+		perAction, perActionSource = 0, LimitSource{Source: LimitSourceUnchecked}
+	}
+	if hasPerAction && !perActionUnchecked {
 		facts.PerActionMinor = &perAction
 		// caps.py _per_action_basis, under per_action_reads.
 		if e.perActionReads != "" {
@@ -370,7 +388,7 @@ func (e *Engine) checkCaps(a Action, h *historyReader, at time.Time, in checkInp
 			tripped = append(tripped, canon.Obj(canon.M("limit", canon.Str("per_action")), canon.M("threshold_minor", canon.Int(perAction)), canon.M("observed_minor", canon.Int(perActionAmount))))
 			facts.Tripped = append(facts.Tripped, "per_action")
 		}
-		if projected > cap {
+		if projected > cap && !windowUnchecked {
 			tripped = append(tripped, canon.Obj(canon.M("limit", canon.Str("window")), canon.M("threshold_minor", canon.Int(cap)), canon.M("observed_minor", canon.Int(projected))))
 			facts.Tripped = append(facts.Tripped, "window")
 		}
@@ -387,20 +405,30 @@ func (e *Engine) checkCaps(a Action, h *historyReader, at time.Time, in checkInp
 		}
 	} else {
 		if e.limitSources {
-			members = append(members, limitSourcesMember(windowSource, nil))
+			var unchecked *LimitSource
+			if perActionUnchecked {
+				unchecked = &perActionSource
+			}
+			members = append(members, limitSourcesMember(windowSource, unchecked))
 		}
-		if projected > cap {
+		if projected > cap && !windowUnchecked {
 			r = Fail
 			facts.Tripped = []string{"window"}
 		}
 	}
 	if hasPerAction {
 		part := capsPart("per_action", perAction, perActionAmount, "")
+		if perActionUnchecked {
+			part = CapsPart{Limit: "per_action", Result: Pass, Unchecked: true}
+		}
 		part.Authorised = facts.Basis != nil && !facts.Basis.FellBack
 		part.Source = perActionSource
 		facts.Parts = append(facts.Parts, part)
 	}
 	window := capsPart("window", cap, projected, windowPending)
+	if windowUnchecked {
+		window = CapsPart{Limit: "window", Result: Pass, Unchecked: true}
+	}
 	window.Source = windowSource
 	facts.Parts = append(facts.Parts, window)
 	// The verdict is the parts': a fail on an evaluated limit stands (and is

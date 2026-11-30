@@ -500,6 +500,9 @@ type Engine struct {
 	// operatorLimits are the limits activated policy sets
 	// (WithOperatorLimits), or nil.
 	operatorLimits OperatorLimits
+	// uncheckedCaps are the caps keys (CapsKeyWindow, CapsKeyPerAction) the
+	// host leaves unchecked (WithUncheckedCaps), or nil.
+	uncheckedCaps map[string]bool
 	// capsFold is the caps definition's fold, or nil when the pack cites no
 	// caps definition (capsule-engine e0e664d): caps is then n/a, out of
 	// scope, with no method, on every decision, and reads nothing.

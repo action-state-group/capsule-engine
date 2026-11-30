@@ -108,8 +108,11 @@ type Read struct {
 // amount, the window total before it, the projected total, the fold and
 // the key it was read under, and the limits that tripped.
 type CapsFacts struct {
-	PerActionMinor          *int64
-	WindowMinor             int64
+	PerActionMinor *int64
+	WindowMinor    int64
+	// WindowUnchecked: the host left the window unchecked (WithUncheckedCaps),
+	// so no window limit was compared and WindowMinor holds none.
+	WindowUnchecked         bool
 	AmountMinor             int64
 	WeeklySpendMinor        int64
 	ProjectedMinor          int64
@@ -181,6 +184,10 @@ type CapsPart struct {
 	// Source is where ThresholdMinor came from: the operator's policy
 	// profile or the wicket's default (caps.py limit_sources).
 	Source LimitSource
+	// Unchecked: the host left this limit unchecked (WithUncheckedCaps);
+	// nothing was compared, so Result is Pass only in that no limit failed,
+	// and the threshold and observed values are zero and mean nothing.
+	Unchecked bool
 }
 
 // notEvaluable is an n/a where the rule applied and the port cannot evaluate

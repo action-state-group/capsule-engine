@@ -14,6 +14,10 @@ import (
 const (
 	LimitSourceProfile = "operator_profile"
 	LimitSourceDefault = "definition_default"
+	// LimitSourceUnchecked: the host said the person set no limit for this
+	// period, so the engine did not compare it (WithUncheckedCaps). It is
+	// not a limit that passed.
+	LimitSourceUnchecked = "host_left_unchecked"
 )
 
 // The caps config keys a policy profile may set (capsule-engine
@@ -74,6 +78,34 @@ type OperatorLimits interface {
 func (e *Engine) WithOperatorLimits(l OperatorLimits) *Engine {
 	e.operatorLimits = l
 	return e
+}
+
+// WithUncheckedCaps makes e leave the named caps periods unchecked, for a host
+// that applies only the limits a person set and the person set none for them:
+// CapsKeyWindow (the rolling window) and CapsKeyPerAction (each action). A
+// period named here is not compared: it adds no failing or not-evaluable
+// part, and the caps evidence's limit_sources names it as LimitSourceUnchecked,
+// so it never reads as a limit that passed. A period not named keeps its
+// limit, the person's or the pack's default, exactly as without this call. A
+// key other than those two is refused, and so is one the person's profile
+// sets a value for (WithPersonProfile): the host would contradict itself. On a
+// refusal e is left as it was.
+func (e *Engine) WithUncheckedCaps(keys ...string) (*Engine, error) {
+	set := maps.Clone(e.uncheckedCaps)
+	if set == nil {
+		set = map[string]bool{}
+	}
+	for _, key := range keys {
+		if key != CapsKeyWindow && key != CapsKeyPerAction {
+			return nil, fmt.Errorf("caps.%s is not a caps period a host can leave unchecked", key)
+		}
+		if pl, ok := e.operatorLimits.(profileLimits); ok && len(pl.caps[key]) > 0 {
+			return nil, fmt.Errorf("caps.%s is both set by the profile and left unchecked", key)
+		}
+		set[key] = true
+	}
+	e.uncheckedCaps = set
+	return e, nil
 }
 
 // defaultSource is the source of a limit that is the wicket's own.
@@ -166,6 +198,9 @@ func (e *Engine) WithPersonProfile(p Profile) (*Engine, error) {
 			if _, ok := declared[class]; !ok {
 				return nil, fmt.Errorf("profile sets caps.%s for class %q, which the pack declares no default for", key, class)
 			}
+		}
+		if e.uncheckedCaps[key] && len(resolved) > 0 {
+			return nil, fmt.Errorf("profile sets caps.%s, which the host left unchecked", key)
 		}
 		caps[key] = resolved
 	}
