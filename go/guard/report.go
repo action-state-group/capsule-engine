@@ -16,6 +16,10 @@ const (
 	VerdictFail          = "fail"
 	VerdictNotApplicable = "not_applicable"
 	VerdictNotEvaluable  = "not_evaluable"
+	// VerdictUnchecked is a caps limit's verdict when the host left that
+	// period unchecked (WithUncheckedCaps): nothing was compared, so it is
+	// neither a pass nor a fail. Only a caps part carries it.
+	VerdictUnchecked = "unchecked"
 )
 
 // CheckReport is a check's per-rule report: the pack, the decision, and
@@ -96,7 +100,9 @@ type RuleResult struct {
 // came from: operator_profile (a limit the person set, in the policy
 // profile ProfileDigest names) or definition_default (the pack's own), as
 // the engine's caps evidence does (limit_sources). PendingRaise is a higher
-// limit the person set that is still inside its cooling-off.
+// limit the person set that is still inside its cooling-off. A part with
+// verdict VerdictUnchecked (LimitSource host_left_unchecked) compared
+// nothing: its ThresholdMinor and ObservedMinor are zero and mean no limit.
 type RulePart struct {
 	Limit          string            `json:"limit"`
 	Verdict        string            `json:"verdict"`
@@ -384,6 +390,9 @@ func (e *Engine) ruleResult(rule string, a Action, c Constraint) (RuleResult, bo
 	res := RuleResult{Rule: rule, Check: e.checkName(c.ID)}
 	if f, ok := c.Caps(); ok {
 		res.Limit = &RuleLimit{PerActionMinor: f.PerActionMinor, WindowMinor: &f.WindowMinor, Currency: a.Currency}
+		if f.WindowUnchecked {
+			res.Limit.WindowMinor = nil
+		}
 		res.Value = &RuleValue{Field: "amount_minor", Minor: &f.AmountMinor, WeeklySpendMinor: &f.WeeklySpendMinor,
 			ProjectedMinor: &f.ProjectedMinor, Currency: a.Currency, SpendMinorAgrees: f.SpendMinorAgrees}
 		if b := f.Basis; b != nil {
@@ -397,10 +406,12 @@ func (e *Engine) ruleResult(rule string, a Action, c Constraint) (RuleResult, bo
 				part.PendingRaise = &RulePendingRaise{ValueMinor: r.ValueMinor, EffectiveAt: r.EffectiveAt, LimitSource: r.Source,
 					ProfileDigest: r.ProfileDigest}
 			}
-			switch p.Result {
-			case Pass:
+			switch {
+			case p.Unchecked:
+				part.Verdict = VerdictUnchecked
+			case p.Result == Pass:
 				part.Verdict = VerdictPass
-			case Fail:
+			case p.Result == Fail:
 				part.Verdict, part.Reason = VerdictFail, overReason(p, f.WindowDuration, a.Currency)
 			default:
 				part.Verdict, part.Reason = VerdictNotEvaluable, p.Pending

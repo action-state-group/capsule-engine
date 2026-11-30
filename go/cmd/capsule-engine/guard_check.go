@@ -59,7 +59,14 @@ var checkSchemas embed.FS
 // only on a finding), so the host, not the result, is the record that a
 // person's limits were checked; no page or receipt may imply a clean result
 // shows they were applied.
-const guardCheckUsage = "usage: capsule-engine guard check [--pack ID] [--limits PROFILE.json] < external-check-input.json"
+//
+// --unchecked-caps names the caps periods (per_action, window) the host says
+// the person set no limit for. Such a period is not compared: it gets no
+// finding (never a pass), and a failing finding on the other period is as it
+// was. Without the flag every period keeps the person's limit or the pack's
+// default, exactly as before. It is refused for a period the --limits file
+// also sets. The flag is the host's word, as --limits is.
+const guardCheckUsage = "usage: capsule-engine guard check [--pack ID] [--limits PROFILE.json] [--unchecked-caps per_action,window] < external-check-input.json"
 
 const externalResultSchema = "external-check-result/v0"
 
@@ -92,6 +99,7 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs.SetOutput(io.Discard)
 	packID := fs.String("pack", "", "an embedded pack id")
 	limitsFile := fs.String("limits", "", "a policy-profile/v0 file of limits the host says the person set")
+	unchecked := fs.String("unchecked-caps", "", "caps periods the host says the person set no limit for, left unchecked: per_action, window, or both comma-separated")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
 		return errors.New(guardCheckUsage)
 	}
@@ -126,6 +134,13 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 			return err
 		}
 	}
+	leftBoth := false
+	if *unchecked != "" {
+		if e, err = withUncheckedCaps(e, *unchecked); err != nil {
+			return err
+		}
+		leftBoth = strings.Contains(*unchecked, "per_action") && strings.Contains(*unchecked, "window")
+	}
 	// No path here is given an approval record: capsulectl seals none for a
 	// class of statement (guard.NoApprovalRecord).
 	e.WithoutApprovalRecords()
@@ -139,7 +154,13 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		rep = e.Report(a, d)
 	}
-	out, err := json.Marshal(externalResultOf(rep))
+	res := externalResultOf(rep)
+	if leftBoth {
+		// Nothing of caps was compared (not even an amount was needed), so
+		// there is no caps finding of any kind.
+		res.Findings = slices.DeleteFunc(res.Findings, func(f externalFinding) bool { return strings.HasPrefix(f.Check, "caps/") })
+	}
+	out, err := json.Marshal(res)
 	if err != nil {
 		return err
 	}
@@ -163,6 +184,27 @@ func withPersonLimits(e *guard.Engine, file string) (*guard.Engine, error) {
 	}
 	if e, err = e.WithPersonProfile(prof); err != nil {
 		return nil, errors.New("the limits file sets values this pack does not take")
+	}
+	return e, nil
+}
+
+// withUncheckedCaps leaves the named caps periods unchecked (--unchecked-caps).
+// Its refusals name the flag and never a value.
+func withUncheckedCaps(e *guard.Engine, list string) (*guard.Engine, error) {
+	var keys []string
+	for _, period := range strings.Split(list, ",") {
+		switch period {
+		case "per_action":
+			keys = append(keys, guard.CapsKeyPerAction)
+		case "window":
+			keys = append(keys, guard.CapsKeyWindow)
+		default:
+			return nil, errors.New("--unchecked-caps names per_action, window, or both comma-separated")
+		}
+	}
+	e, err := e.WithUncheckedCaps(keys...)
+	if err != nil {
+		return nil, errors.New("--unchecked-caps names a period the limits file also sets")
 	}
 	return e, nil
 }
@@ -333,6 +375,11 @@ func capsFindings(rule guard.RuleResult) []externalFinding {
 	}
 	var out []externalFinding
 	for _, p := range rule.Parts {
+		if p.Verdict == guard.VerdictUnchecked {
+			// The host left this period unchecked: the rule evaluated no such
+			// limit, so there is no finding for it (not a pass).
+			continue
+		}
 		f := externalFinding{Check: rule.Check, Verdict: p.Verdict}
 		threshold := p.ThresholdMinor
 		f.Limit = &threshold
