@@ -134,10 +134,12 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 			return err
 		}
 	}
+	leftBoth := false
 	if *unchecked != "" {
 		if e, err = withUncheckedCaps(e, *unchecked); err != nil {
 			return err
 		}
+		leftBoth = strings.Contains(*unchecked, "per_action") && strings.Contains(*unchecked, "window")
 	}
 	// No path here is given an approval record: capsulectl seals none for a
 	// class of statement (guard.NoApprovalRecord).
@@ -152,7 +154,13 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 		}
 		rep = e.Report(a, d)
 	}
-	out, err := json.Marshal(externalResultOf(rep))
+	res := externalResultOf(rep)
+	if leftBoth {
+		// Nothing of caps was compared (not even an amount was needed), so
+		// there is no caps finding of any kind.
+		res.Findings = slices.DeleteFunc(res.Findings, func(f externalFinding) bool { return strings.HasPrefix(f.Check, "caps/") })
+	}
+	out, err := json.Marshal(res)
 	if err != nil {
 		return err
 	}

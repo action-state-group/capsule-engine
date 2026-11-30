@@ -146,3 +146,36 @@ func TestUncheckedCapsRefusals(t *testing.T) {
 		t.Fatal("a class the pack declares no default for was accepted")
 	}
 }
+
+// An amount over both of the pack's defaults: leaving a period unchecked
+// removes that period's trip and only that one's, and the decision follows.
+func TestUncheckedCapsSuppressesADefaultTrip(t *testing.T) {
+	a := sixDollarPurchase(t)
+	over := int64(1000000)
+	a.AmountMinor = &over
+	for name, c := range map[string]struct {
+		keys    []string
+		tripped []string
+		fails   bool
+	}{
+		"nothing named": {nil, []string{"per_action", "window"}, true},
+		"window":        {[]string{CapsKeyWindow}, []string{"per_action"}, true},
+		"per action":    {[]string{CapsKeyPerAction}, []string{"window"}, true},
+		"both":          {[]string{CapsKeyPerAction, CapsKeyWindow}, nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, err := everyday(t).WithUncheckedCaps(c.keys...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, cons, _ := capsEvidence(t, e, a)
+			facts, ok := cons.Caps()
+			if !ok || !slices.Equal(facts.Tripped, c.tripped) {
+				t.Fatalf("tripped %v, want %v", facts.Tripped, c.tripped)
+			}
+			if (cons.Result == Fail) != c.fails {
+				t.Fatalf("caps %s, want fail=%v", cons.Result, c.fails)
+			}
+		})
+	}
+}

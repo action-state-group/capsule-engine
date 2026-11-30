@@ -161,3 +161,64 @@ func TestGuardCheckUncheckedCapsRefusals(t *testing.T) {
 		})
 	}
 }
+
+// An input the pack's own defaults fail: leaving a period unchecked removes
+// that period's failure and only that one's.
+func TestGuardCheckUncheckedCapsSuppressesADefaultFailure(t *testing.T) {
+	const per, win = "r05-spending-limits#per_purchase", "r05-spending-limits#7d"
+	for name, c := range map[string]struct {
+		input, flag string
+		wantPer     string
+		wantWin     string
+	}{
+		"booking, nothing named":    {"booking-55880.json", "", "fail", "fail"},
+		"booking, window unchecked": {"booking-55880.json", "window", "fail", ""},
+		"booking, per_action":       {"booking-55880.json", "per_action", "", "fail"},
+		"booking, both":             {"booking-55880.json", "per_action,window", "", ""},
+		"over the week, nothing":    {"pay-history-over.json", "", "pass", "fail"},
+		"over the week, window":     {"pay-history-over.json", "window", "pass", ""},
+		"over the week, per_action": {"pay-history-over.json", "per_action", "", "fail"},
+		"authorised 3000, per":      {"pay-authorised-3000.json", "per_action", "", "pass"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in, err := os.ReadFile(filepath.Join(emitDir, c.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var args []string
+			if c.flag != "" {
+				args = []string{"--unchecked-caps", c.flag}
+			}
+			code, out, stderr := runGuardCheck(t, in, args...)
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, stderr)
+			}
+			_, by := findingsOf(t, out)
+			for id, want := range map[string]string{per: c.wantPer, win: c.wantWin} {
+				if f, ok := by[id]; (want == "") == ok || ok && f.Verdict != want {
+					t.Fatalf("%s: %+v (present %v), want %q", id, f, ok, want)
+				}
+			}
+		})
+	}
+}
+
+// With both periods unchecked no caps finding of any kind is printed, even
+// where the rule did not reach its limits (no amount to compare, or a record
+// that is not a purchase); the flag absent leaves those findings as they were.
+func TestGuardCheckUncheckedBothDropsWholeRuleFindings(t *testing.T) {
+	for _, input := range []string{"pay-taxonomy-2.json", "refund-of-another-act.json"} {
+		in, err := os.ReadFile(filepath.Join(emitDir, input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, plain, _ := runGuardCheck(t, in)
+		if !strings.Contains(plain, `"r05-spending-limits"`) {
+			t.Fatalf("%s: the whole-rule caps finding is gone without the flag: %s", input, plain)
+		}
+		_, both, _ := runGuardCheck(t, in, "--unchecked-caps", "per_action,window")
+		if strings.Contains(both, "r05-spending-limits") {
+			t.Fatalf("%s: a caps finding with both periods unchecked: %s", input, both)
+		}
+	}
+}
