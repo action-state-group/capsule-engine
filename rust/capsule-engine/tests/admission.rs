@@ -10,11 +10,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use capsule_engine::admission::{
-    evaluate, inference_service_history_counts_for, standard_history_3_counts, standard_history_counts,
-    AdjudicationVerdict, AdmitError, AdmitRefs, BandCount, Card, CardCheckpoint, CardCheckpoints, Checkpoint, Claims,
-    CoverageAsk, Decided, Decision, Disputes, Inputs, Judgement, Operator, OwnHistory, Pack, PackRef, Pin, Platform,
-    RailPin, Receipts, Selection, Served, ServedPeriod, Stake, Streams, Timestamp, Verdict, Vouch,
-    INFERENCE_SERVICE_HISTORY_PROPERTIES,
+    evaluate, inference_service_history_counts_for, standard_history_3_counts, standard_history_5_counts,
+    standard_history_counts, AdjudicationVerdict, AdmitError, AdmitRefs, BandCount, Card, CardCheckpoint,
+    CardCheckpoints, Checkpoint, Claims, CoverageAsk, Decided, Decision, Disputes, Inputs, Judgement, Operator,
+    OwnHistory, Pack, PackRef, Pin, Platform, RailPin, Receipts, Selection, Served, ServedPeriod, Stake, Streams,
+    Timestamp, Verdict, Vouch, INFERENCE_SERVICE_HISTORY_PROPERTIES,
 };
 use capsule_engine::canon;
 use serde_json::{Map, Value};
@@ -557,12 +557,24 @@ fn standard_history_3_vectors() {
     run_standard_history_vectors("standard-history-3.json", standard_history_3_counts);
 }
 
+/// standard_history_test.go TestStandardHistory5Vectors.
+#[test]
+fn standard_history_5_vectors() {
+    run_standard_history_vectors("standard-history-5.json", standard_history_5_counts);
+}
+
 /// standard_history_test.go TestStandardHistoryReadersRefuseTheOtherToken.
 #[test]
 fn standard_history_readers_refuse_the_other_token() {
     type Reader = fn(&[u8]) -> Result<(Vec<BandCount>, Disputes), capsule_engine::admission::Error>;
-    let pairs: [(&str, Reader); 2] =
-        [("standard-history.json", standard_history_3_counts), ("standard-history-3.json", standard_history_counts)];
+    let pairs: [(&str, Reader); 6] = [
+        ("standard-history.json", standard_history_3_counts),
+        ("standard-history.json", standard_history_5_counts),
+        ("standard-history-3.json", standard_history_counts),
+        ("standard-history-3.json", standard_history_5_counts),
+        ("standard-history-5.json", standard_history_counts),
+        ("standard-history-5.json", standard_history_3_counts),
+    ];
     for (file, read) in pairs {
         let set: Value = serde_json::from_slice(&std::fs::read(vector_dir().join(file)).unwrap()).unwrap();
         let mut n = 0;

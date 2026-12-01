@@ -58,7 +58,7 @@ pub use inference_service_history::{
     SUPPRESSED_BELOW_FLOOR, SUPPRESSED_COMPLEMENTARY,
 };
 pub use pack::{Pack, RailPin, COMPILED_FORMAT};
-pub use standard_history::{standard_history_3_counts, standard_history_counts};
+pub use standard_history::{standard_history_3_counts, standard_history_5_counts, standard_history_counts};
 
 use crate::instant::Instant;
 
@@ -241,7 +241,7 @@ pub const CARD_UNVERIFIABLE: &str = "unverifiable";
 pub const CARD_REFUSED: &str = "refused";
 pub const CARD_UNANSWERED: &str = "unanswered";
 
-/// The counterparty's history_card/1, standard_history/1 or
+/// The counterparty's history_card/1, standard_history/1, /3 or /5, or
 /// inference-service-history/0 answer as the caller verified it
 /// (evaluate.go Card). An empty state is absent. An absent
 /// checkpoint is read as Go's zero time, 0001-01-01T00:00:00Z.
@@ -271,11 +271,12 @@ pub struct Card {
     pub claims: Option<Claims>,
     /// The card's per-band counts; None when the card carries none, and
     /// empty when it carries them and every band is empty. A
-    /// standard_history/1 card carries them (`standard_history_counts`).
+    /// standard_history/1, /3 or /5 card carries them (`standard_history_counts`,
+    /// `standard_history_3_counts`, `standard_history_5_counts`).
     pub bands: Option<Vec<BandCount>>,
     /// The card's received disputes, open out of all; None when the card
-    /// carries no dispute tally. `standard_history_counts` fills `bands` and
-    /// `disputes` from a standard_history/1 card.
+    /// carries no dispute tally. The standard_history readers fill `bands`
+    /// and `disputes` from a /1, /3 or /5 card.
     pub disputes: Option<Disputes>,
     /// The node's self-reported served periods; None when the card carries
     /// none. `inference_service_history_counts` fills it from an

@@ -49,6 +49,19 @@ func StandardHistory3Counts(artifact []byte) ([]BandCount, *Disputes, error) {
 	return standardHistoryCounts(artifact, "standard_history/3")
 }
 
+// StandardHistory5Counts reads the same inputs from a standard_history/5 card
+// (AAC spec/standard-history-v0.md §14, go/v0.26.0; capsule-engine#331), the
+// one commerce card. Its bands and disputes members are §4's, read as
+// StandardHistoryCounts reads a /1 card's; under /5 they count every deal in
+// the window, shop purchases paid up front included. A card of any other
+// derivation, /3 and /4 included, is refused by its derivation, and the /1
+// and /3 readers refuse a /5 card the same way. The /5 members the ladder does
+// not read (shop_preauth and the /3 ones above) are the verifier's card_form
+// and denominator (§14, "Card properties").
+func StandardHistory5Counts(artifact []byte) ([]BandCount, *Disputes, error) {
+	return standardHistoryCounts(artifact, "standard_history/5")
+}
+
 func standardHistoryCounts(artifact []byte, token string) ([]BandCount, *Disputes, error) {
 	card0 := token + " card"
 	if err := isJCS(artifact); err != nil {

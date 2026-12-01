@@ -20,13 +20,22 @@ func TestStandardHistory3Vectors(t *testing.T) {
 	runStandardHistoryVectors(t, "standard-history-3.json", StandardHistory3Counts)
 }
 
-// A /1 reader given a /3 card, and a /3 reader given a /1 card, report the
-// derivation as unknown (evidencebook#461 §4).
+// The standard_history/5 vectors (standard-history-5.json), read the same way.
+func TestStandardHistory5Vectors(t *testing.T) {
+	runStandardHistoryVectors(t, "standard-history-5.json", StandardHistory5Counts)
+}
+
+// Each reader given another token's passing card reports the derivation as
+// unknown (evidencebook#461 §4; AAC standard-history-v0 §14).
 func TestStandardHistoryReadersRefuseTheOtherToken(t *testing.T) {
 	for _, f := range []struct {
 		file string
 		read func([]byte) ([]BandCount, *Disputes, error)
-	}{{"standard-history.json", StandardHistory3Counts}, {"standard-history-3.json", StandardHistoryCounts}} {
+	}{
+		{"standard-history.json", StandardHistory3Counts}, {"standard-history.json", StandardHistory5Counts},
+		{"standard-history-3.json", StandardHistoryCounts}, {"standard-history-3.json", StandardHistory5Counts},
+		{"standard-history-5.json", StandardHistoryCounts}, {"standard-history-5.json", StandardHistory3Counts},
+	} {
 		raw, err := os.ReadFile(filepath.Join(vectorDir, f.file))
 		if err != nil {
 			t.Fatal(err)
