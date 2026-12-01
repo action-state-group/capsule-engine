@@ -84,7 +84,7 @@ const (
 	CardUnanswered   = "unanswered"
 )
 
-// Card is the counterparty's history_card/1, standard_history/1 or
+// Card is the counterparty's history_card/1, standard_history/1, /3 or /5, or
 // inference-service-history/0 answer as the caller verified it. A zero Card
 // is absent.
 type Card struct {
@@ -113,11 +113,12 @@ type Card struct {
 	Claims *Claims
 	// Bands are the card's per-band counts; nil when the card carries none,
 	// and empty when it carries them and every band is empty. A
-	// standard_history/1 card carries them (StandardHistoryCounts).
+	// standard_history/1, /3 or /5 card carries them (StandardHistoryCounts,
+	// StandardHistory3Counts, StandardHistory5Counts).
 	Bands []BandCount
 	// Disputes are the card's received disputes, open out of all; nil when
-	// the card carries no dispute tally. StandardHistoryCounts fills Bands
-	// and Disputes from a standard_history/1 card.
+	// the card carries no dispute tally. The standard_history readers fill
+	// Bands and Disputes from a /1, /3 or /5 card.
 	Disputes *Disputes
 	// Served are the node's self-reported served periods; nil when the card
 	// carries none. InferenceServiceHistoryCounts fills it from an

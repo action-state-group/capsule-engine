@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The ladder's inputs from a standard_history/1 or standard_history/3 card
-//! (go/admission/standard_history.go StandardHistoryCounts, StandardHistory3Counts).
+//! The ladder's inputs from a standard_history/1, /3 or /5 card
+//! (go/admission/standard_history.go StandardHistoryCounts, StandardHistory3Counts,
+//! StandardHistory5Counts).
 
 use serde_json::{Map, Value};
 
@@ -31,6 +32,18 @@ pub fn standard_history_counts(artifact: &[u8]) -> Result<(Vec<BandCount>, Dispu
 /// ladder does not read are not checked here (§11.7's card_form and denominator).
 pub fn standard_history_3_counts(artifact: &[u8]) -> Result<(Vec<BandCount>, Disputes), Error> {
     counts(artifact, "standard_history/3")
+}
+
+/// standard_history.go StandardHistory5Counts: the same reading of a
+/// standard_history/5 card (AAC spec/standard-history-v0.md §14, go/v0.26.0;
+/// capsule-engine#331), whose `bands` and `disputes` are §4's and count every
+/// deal in the window, shop purchases paid up front included. A card of any
+/// other derivation, /3 and /4 included, is refused by its derivation, and the
+/// /1 and /3 readers refuse a /5 card the same way. The /5 members the ladder
+/// does not read (`shop_preauth` and the /3 ones) are §14's card_form and
+/// denominator.
+pub fn standard_history_5_counts(artifact: &[u8]) -> Result<(Vec<BandCount>, Disputes), Error> {
+    counts(artifact, "standard_history/5")
 }
 
 fn counts(artifact: &[u8], token: &str) -> Result<(Vec<BandCount>, Disputes), Error> {
