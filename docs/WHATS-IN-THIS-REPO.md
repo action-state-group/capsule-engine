@@ -33,9 +33,10 @@ owner, a version and an evidence class (`FACT`, `RULE`, `JUDGED`, `CONFIRM`,
 `STATE` or `DOC`). `load_register_file(path)` parses and validates a register.
 
 A two-row sample is in
-`python/capsule_engine/register/examples/obligation-register-v0-sample.yaml`. The
-EU AI Act catalog pack ships a larger one at
-`python/capsule_engine/packs/catalog/eu-ai-act/register.yaml`.
+`python/capsule_engine/register/examples/obligation-register-v0-sample.yaml`. A larger one, the
+EU AI Act obligations register, is kept as a test vector at
+`python/tests/fixtures/register-vectors/eu-ai-act-obligations/register.yaml`; its rows are
+published as evidencebook-skills `eu-ai-act-obligations` 0.4.0.
 
 ## Sample compiler
 

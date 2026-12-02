@@ -46,9 +46,8 @@ emit: n
 _DOC_DIGEST = "a" * 64
 
 # A real EU AI Act clause (Regulation (EU) 2024/1689 Article 26(6), log
-# retention continuity) -- the same citation as row EU-26-6 in the held
-# eu-ai-act catalog, reused here inline rather than depending on that
-# pack.yaml.
+# retention continuity) -- the same citation as row EU-26-6 in the EU AI Act
+# obligations pack, reused here inline rather than depending on that pack.
 _EU_AI_ACT_CLAUSE = {
     "instrument": "Regulation (EU) 2024/1689",
     "article": "Article 26",
@@ -669,8 +668,8 @@ def test_obligation_requirements_returns_only_the_obligation_profile_rows(tmp_pa
 
 def test_a_real_eu_ai_act_clause_round_trips_through_the_obligation_profile(tmp_path):
     """The obligation profile fleshed against a REAL clause (Article 26(6)
-    retention continuity, the same citation as the held eu-ai-act pack's
-    EU-26-6 row): loads clean, the clause survives canonical_dict verbatim,
+    retention continuity, the same citation as the EU AI Act
+    obligations pack's EU-26-6 row): loads clean, the clause survives canonical_dict verbatim,
     and the digest is reproducible across two independent loads of the same
     pack.yaml -- the "round trips" acceptance check."""
     pack_dir = _write_pack(

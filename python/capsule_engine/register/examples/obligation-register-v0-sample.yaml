@@ -24,7 +24,7 @@ rows:
 
   # EU AI Act Article 12(1) -- automatic event logging over the agent's
   # lifetime. Same row this register's evidence_class taxonomy was
-  # reconciled against (the eu-ai-act catalog pack's pack.yaml, EU-12-1),
+  # reconciled against (the EU AI Act obligations pack, EU-12-1),
   # evidence_class FACT.
   - id: EU-12-1
     statement: >-

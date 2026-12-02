@@ -60,8 +60,8 @@ class _ClassDefaults:
 
 # The ONE reconciliation of the register's evidence-class taxonomy into
 # ``packs.schema.EvidenceContract``'s own fields -- see ``schema.py``'s module
-# docstring for what each class means. The ``eu-ai-act`` catalog pack's pack.yaml
-# already established FACT/RULE/JUDGED/CONFIRM/DOC -> mode (its own
+# docstring for what each class means. The EU AI Act obligations pack
+# (evidencebook-skills ``eu-ai-act-obligations``) established FACT/RULE/JUDGED/CONFIRM/DOC -> mode (its own
 # "Evidence-class -> schema mapping" comment); this table is that SAME mapping
 # plus STATE, so a register row and a hand-written pack.yaml outcome never
 # disagree about what one of these six letters means. Verdict pairs describe
@@ -98,7 +98,7 @@ class EvidenceCompiler:
         ``evidence_rule`` is synthesized, not authored: ``"{evidence_class}.
         {scope}"``, mirroring the pack.yaml convention of prefixing
         evidence_rule prose with the evidence-class token
-        (the ``eu-ai-act`` catalog pack's own rows all read "FACT. ...", "JUDGED.
+        (the EU AI Act obligations pack's rows all read "FACT. ...", "JUDGED.
         ...", etc.). A DOC row's evidence_rule always appends the same
         never-graded-compliant disclaimer that pack's own DOC rows carry, so a
         report renderer can never round a DOC hit up to a compliance claim.

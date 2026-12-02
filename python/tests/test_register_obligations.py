@@ -7,7 +7,6 @@ that the pack note lists exactly what the compiler produces."""
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -21,10 +20,8 @@ from capsule_engine.register import (
     load_register_file,
 )
 
-REPO = Path(__file__).parent.parent
 VECTORS = Path(__file__).parent / "fixtures" / "register-vectors"
-EU_DIR = REPO / "capsule_engine" / "packs" / "catalog" / "eu-ai-act"
-EU_REGISTER = EU_DIR / "obligations-register.yaml"
+EU_REGISTER = VECTORS / "eu-ai-act-obligations" / "register.yaml"
 
 VECTOR_CASES = sorted(p.name for p in VECTORS.iterdir() if p.is_dir())
 
@@ -50,10 +47,6 @@ def test_vector_mutant_compiles_to_the_same_bytes(case):
 
 def test_vector_cases_present():
     assert {"eu-ai-act-obligations", "one-per-class", "all-excluded"} <= set(VECTOR_CASES)
-
-
-def test_eu_vector_input_is_the_catalog_register():
-    assert (VECTORS / "eu-ai-act-obligations" / "register.yaml").read_bytes() == EU_REGISTER.read_bytes()
 
 
 def test_one_per_class_takes_every_path():
@@ -113,28 +106,6 @@ def test_eu_compiled_pack_validates_as_contracts():
     """Each compiled requirement passes the Evidence Contract schema."""
     for contract in _compile(EU_REGISTER).compiled:
         validate_requirement(contract.canonical_dict())
-
-
-def test_eu_register_agrees_with_the_trace_register():
-    """The rows both registers carry are identical, so the two never disagree
-    about an obligation's statement, class or clause."""
-    trace = load_register_file(EU_DIR / "register.yaml")
-    full = load_register_file(EU_REGISTER)
-    for row in trace.rows:
-        assert full.row(row.id) is not None, row.id
-        assert full.row(row.id).canonical_dict() == row.canonical_dict(), row.id
-
-
-def _note_ids(section: str) -> list[str]:
-    note = (EU_DIR / "obligations-pack-note.md").read_text(encoding="utf-8")
-    body = note.split(f"## {section}", 1)[1].split("\n## ", 1)[0]
-    return re.findall(r"^\| (EU-[0-9A-Za-z-]+) \|", body, flags=re.MULTILINE)
-
-
-def test_pack_note_lists_exactly_the_compiled_and_excluded_rows():
-    pack = _compile(EU_REGISTER)
-    assert _note_ids("Compiled") == [c.id for c in pack.compiled]
-    assert _note_ids("Excluded") == [e.id for e in pack.excluded]
 
 
 def test_expected_bytes_are_canonical_json():

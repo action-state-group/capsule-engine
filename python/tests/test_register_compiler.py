@@ -3,7 +3,7 @@
 row -> obligation-profile EvidenceContract, with clause trace preserved. Proves
 the acceptance line directly: the sample four-eyes policy row and the EU AI Act
 Article 12(1) logging row (the same evidence-class taxonomy
-the ``eu-ai-act`` catalog pack's pack.yaml established) both round-trip into a valid
+the EU AI Act obligations pack established) both round-trip into a valid
 requirement."""
 from __future__ import annotations
 

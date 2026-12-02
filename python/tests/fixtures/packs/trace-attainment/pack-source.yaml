@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# A neutral three-outcome sample for tests/test_trace_attainment.py: two outcomes
+# a test field map checks against a TRACE record, and one with no mapping.
+pack_id: asg/trace-attainment-sample/0.1.0
+pack_version: 0.1.0
+scope:
+  kind: live
+
+outcomes:
+  - id: T-MODEL
+    statement: The execution cites the model version and where its documentation lives.
+    evidence_rule: "FACT. every TRACE-attested execution naming a model"
+    forward_verdict: DETERMINISTIC
+    backward_verdict: DETERMINISTIC
+    profile: obligation
+    epistemic_type: observed_event
+    clause_ref: Sample Instrument Article 1
+    clause:
+      instrument: Sample Instrument
+      article: Article 1
+      jurisdiction: EU
+
+  - id: T-POLICY
+    statement: The policy bound to the execution was evaluated, not merely declared.
+    evidence_rule: "RULE. every TRACE-attested execution carrying a policy binding"
+    forward_verdict: DETERMINISTIC
+    backward_verdict: DETERMINISTIC
+    profile: obligation
+    clause_ref: Sample Instrument Article 2
+    clause:
+      instrument: Sample Instrument
+      article: Article 2
+      jurisdiction: EU
+
+  - id: T-UNMAPPED
+    statement: A record the test field map declares no TRACE mapping for.
+    evidence_rule: "CONFIRM. every TRACE-attested execution"
+    forward_verdict: DETERMINISTIC
+    backward_verdict: DETERMINISTIC
+    profile: obligation
+    epistemic_type: producer_claim
+    clause_ref: Sample Instrument Article 3
+    clause:
+      instrument: Sample Instrument
+      article: Article 3
+      jurisdiction: EU

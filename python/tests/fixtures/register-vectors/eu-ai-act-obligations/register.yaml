@@ -124,6 +124,7 @@ rows:
       instrument: "Regulation (EU) 2024/1689"
       article: "Article 4"
       as_amended_by: ["Regulation (EU) 2026/1744"]
+      effective_from: "2025-02-02"
       jurisdiction: "EU"
 
   # Verbatim from register.yaml (the merged TRACE subset).
@@ -140,6 +141,7 @@ rows:
       instrument: "Regulation (EU) 2024/1689"
       article: "Article 53"
       paragraph: "1(b)"
+      effective_from: "2025-08-02"
       jurisdiction: "EU"
 
   - id: EU-55
@@ -346,6 +348,7 @@ rows:
       instrument: "Regulation (EU) 2024/1689"
       article: "Article 75"
       as_amended_by: ["Regulation (EU) 2026/1744"]
+      effective_from: "2026-08-02"
       jurisdiction: "EU"
 
   - id: EU-12-1

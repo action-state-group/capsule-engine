@@ -13,9 +13,7 @@ with an empty ``registered_kinds`` declaration (that fold's own honest
 "nothing was declared to check coverage against" case).
 
 Not run by the test suite -- ``tests/test_report_result_from_folds.py``
-reads this committed, static file, the same "commit static bytes, don't
-re-sign every run" convention ``scripts/generate_eu_ai_act_trace_fixtures.
-py`` already follows. ``capsule-viewer`` is the intended second consumer
+reads this committed, static file, the "commit static bytes, don't re-sign every run" convention. ``capsule-viewer`` is the intended second consumer
 of this exact file.
 """
 from __future__ import annotations
