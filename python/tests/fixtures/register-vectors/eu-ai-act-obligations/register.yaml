@@ -548,7 +548,7 @@ rows:
     clause:
       instrument: "Regulation (EU) 2024/1689"
       article: "Article 17"
-      paragraph: "1(i), 1(j)"
+      paragraph: "1(h), 1(i)"
       as_amended_by: ["Regulation (EU) 2026/1744"]
       jurisdiction: "EU"
       effective_from: "2027-12-02"
