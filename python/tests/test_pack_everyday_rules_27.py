@@ -75,8 +75,6 @@ DISPOSITION = {n: "DO" for n in (1, 2, 3, 4)} | {n: "NEVER" for n in (23, 24, 25
 # measurability (origin/main 0526e2d834f3b5f0aa2c76fadd4478ae8d70c357).
 OTHER_PACK_DIGESTS = {
     "airline-engagement": "ea74a099524b5f7a82047cc883e211a25ef230a29c34438e68bfac22c9169277",
-    "eu-ai-act": "9d3197935b6b002ccd4682c7cfa2bacf01d9dbc2b3b04811e94dd50e6a2b9cfa",
-    "eu-ai-act-deterministic": "b6f6b62454380c6ab4fc1c11fd4418045cc310b95f6a7cbbf2ea23bf54ca5609",
     "inference": "b8410fcf29faa0c027012a76bd275d397e210b788a6aa64098e96c4cd09098ed",
     "payments-safety": "81278051db5ca3755956b7adeaea727d333d12a0c14c51c7e030f15ea8b9666f",
     "seller": "5e112a7f5136e2193adb177605dfad10b7b0753a2de93ed72e446695b7acc56a",

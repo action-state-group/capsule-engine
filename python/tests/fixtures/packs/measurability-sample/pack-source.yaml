@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# A neutral two-outcome sample for tests/test_measurability_report.py: one outcome
+# names the field it needs (declared_not_measured), one names no instrument.
+pack_id: asg/measurability-sample/0.1.0
+pack_version: 0.1.0
+scope:
+  kind: live
+
+outcomes:
+  - id: M-NEEDS-FIELD
+    statement: An approver id was recorded for the action.
+    evidence_rule: "FACT. every approved action"
+    forward_verdict: DETERMINISTIC
+    backward_verdict: DETERMINISTIC
+    measurability: declared_not_measured
+    evidence_instrument:
+      kind: structured_field
+      field: approver_id
+    profile: obligation
+    clause_ref: Sample Instrument Article 1
+    clause:
+      instrument: Sample Instrument
+      article: Article 1
+      jurisdiction: EU
+
+  - id: M-NO-INSTRUMENT
+    statement: A document exists for the deployment.
+    evidence_rule: "DOC. all deployments Presence-by-digest only -- never graded 'compliant'."
+    forward_verdict: DETERMINISTIC
+    backward_verdict: DETERMINISTIC
+    profile: obligation
+    clause_ref: Sample Instrument Article 2
+    clause:
+      instrument: Sample Instrument
+      article: Article 2
+      jurisdiction: EU

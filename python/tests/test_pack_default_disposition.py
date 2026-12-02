@@ -21,8 +21,6 @@ CATALOG = Path(__file__).parent.parent / "capsule_engine" / "packs" / "catalog"
 
 DIGESTS_BEFORE_DEFAULT_DISPOSITION = {
     "airline-engagement": "ea74a099524b5f7a82047cc883e211a25ef230a29c34438e68bfac22c9169277",
-    "eu-ai-act": "9d3197935b6b002ccd4682c7cfa2bacf01d9dbc2b3b04811e94dd50e6a2b9cfa",
-    "eu-ai-act-deterministic": "b6f6b62454380c6ab4fc1c11fd4418045cc310b95f6a7cbbf2ea23bf54ca5609",
     "payments-safety": "81278051db5ca3755956b7adeaea727d333d12a0c14c51c7e030f15ea8b9666f",
     "standard-vendor": "9ae420d59ebfb1f87ecd740c948be4d0df16cefac97d8640da24934302359ae2",
 }

@@ -29,7 +29,7 @@ so a vague message is a real cost, not a style nit.
 **Backward-only packs**: a pack that
 declares at least one ``outcomes[]`` entry is not required to also declare
 ``obligations``/``action_semantics``/``constraints`` -- a GRC obligations
-pack with no forward guard integration at all (e.g. ``catalog/eu-ai-act``)
+pack with no forward guard integration at all (e.g. an EU AI Act obligations pack)
 makes its claims entirely through outcomes, and requiring an unused forward
 triple just to satisfy this loader would be a fake declaration, not a real
 one. A pack declaring NEITHER outcomes nor the forward triple is still

@@ -99,7 +99,7 @@ def test_minimal_valid_pack_loads(tmp_path):
 def test_backward_only_pack_needs_no_forward_declarations(tmp_path):
     """A pack declaring outcomes[] may
     omit obligations/action_semantics/constraints/folds entirely -- a GRC
-    obligations pack (e.g. catalog/eu-ai-act) has no forward guard
+    obligations pack (e.g. an EU AI Act obligations pack) has no forward guard
     integration to declare."""
     _write_pack(
         tmp_path,

@@ -1,15 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The ``trace-record/1`` reader plus
-the EU AI Act obligations pack, run end to end over TRACE v0.2 fixtures.
+"""The ``trace-record/1`` reader and ``build_attainment_report``, run end to end over
+signed TRACE v0.2 fixtures and a neutral sample pack.
 
-``requires_agentrust_trace`` skips only the tests that actually read or
-verify a TRACE record -- neither the reader's own module nor this test
-file's collection needs ``agentrust-trace`` (the ``trace`` extra) at import
-time (local import, see ``trace_reader.py``). ``test_pack_loads`` and
-``test_pack_outcomes_match_the_compiled_register_exactly`` exercise only
-``load_pack_dir``/``load_register_file``/``EvidenceCompiler`` -- none of
-which touch TRACE at all -- so they run (and the pack/register drift check
-they perform stays live) even without the extra installed.
+``requires_agentrust_trace`` skips the tests that read or verify a TRACE record;
+neither the reader's module nor this file's collection needs ``agentrust-trace``
+(the ``trace`` extra) at import time (local import, see ``trace_reader.py``).
 """
 from __future__ import annotations
 
@@ -19,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from capsule_engine.packs.eu_ai_act_trace_field_map import EU_AI_ACT_TRACE_FIELD_MAP
 from capsule_engine.packs.loader import load_pack_dir
 from capsule_engine.packs.trace_attainment import (
     STATUS_ESTABLISHED,
@@ -35,16 +29,31 @@ from capsule_engine.packs.trace_reader import (
     SOURCE_TRACE,
     read_trace_record,
 )
-from capsule_engine.register.compiler import EvidenceCompiler
-from capsule_engine.register.loader import load_register_file
 
 requires_agentrust_trace = pytest.mark.skipif(
     importlib.util.find_spec("agentrust_trace") is None,
     reason="agentrust-trace (the trace extra) is not installed",
 )
 
-PACK_DIR = Path(__file__).parent.parent / "capsule_engine" / "packs" / "catalog" / "eu-ai-act"
-FIXTURES_DIR = PACK_DIR / "fixtures" / "trace"
+PACK_DIR = Path(__file__).parent / "fixtures" / "packs" / "trace-attainment"
+FIXTURES_DIR = Path(__file__).parent / "fixtures" / "trace"
+
+# T-UNMAPPED has no entry: the honest "nothing was going to check TRACE" case.
+FIELD_MAP: dict[str, TraceFieldCheck] = {
+    "T-MODEL": TraceFieldCheck(
+        field_names=("model.version", "model.aibom_uri"),
+        resolve=lambda record: (record.model.version, record.model.aibom_uri),
+        rule=lambda values: all(v is not None for v in values),
+        description="model.version and model.aibom_uri both present",
+    ),
+    "T-POLICY": TraceFieldCheck(
+        field_names=("policy.enforcement_mode",),
+        resolve=lambda record: (record.policy.enforcement_mode,),
+        # "declared" is agentrust-trace's weakest value: bound into the record, never evaluated.
+        rule=lambda values: values[0] != "declared",
+        description="policy.enforcement_mode names an evaluation that actually ran",
+    ),
+}
 
 
 def _load_fixture(name: str) -> dict:
@@ -53,40 +62,6 @@ def _load_fixture(name: str) -> dict:
 
 def _trusted_jwk() -> dict:
     return _load_fixture("trusted_issuer.jwk.json")
-
-
-# --------------------------------------------------------------------------- pack loads + recompiles cleanly
-
-
-def test_pack_loads():
-    pack = load_pack_dir(PACK_DIR)
-    assert pack.pack_id == "asg/eu-ai-act-obligations/0.1.1"
-    # Re-pinned at asg/eu-ai-act-obligations/0.1.1: the four epistemic_type
-    # values were lower-cased (no other field or structure change). 0.1.0
-    # pinned to 4871978b789e3cc01776369fb9671c5008ebdc9cacf36dab21d70d518bc00265.
-    assert pack.definition_digest() == "9d3197935b6b002ccd4682c7cfa2bacf01d9dbc2b3b04811e94dd50e6a2b9cfa"
-    assert {o.id for o in pack.outcomes} == {"EU-53", "EU-14-3", "EU-75", "EU-04", "EU-50-1"}
-
-
-def test_pack_outcomes_match_the_compiled_register_exactly():
-    """pack.yaml's outcomes[] is a transcribed EvidenceCompiler candidate
-    (register/compiler.py's own docstring) -- this test IS the drift check:
-    if a human hand-edits pack.yaml without re-running the compiler, or
-    edits register.yaml without re-transcribing, this fails."""
-    pack = load_pack_dir(PACK_DIR)
-    register = load_register_file(PACK_DIR / "register.yaml")
-    compiler = EvidenceCompiler()
-
-    pack_by_id = {o.id: o.canonical_dict() for o in pack.outcomes}
-    compiled_by_id = {row.id: compiler.compile_requirement(row).canonical_dict() for row in register.rows}
-
-    # EU-50-1 carries tier=must_have in pack.yaml, a human confirmation the
-    # compiler's own default ("informational") does not make -- excluded
-    # from the byte-for-byte comparison and checked separately below.
-    assert pack_by_id["EU-50-1"]["tier"] == "must_have"
-    del pack_by_id["EU-50-1"]["tier"]
-
-    assert pack_by_id == compiled_by_id
 
 
 # --------------------------------------------------------------------------- trace_reader.read_trace_record
@@ -133,16 +108,13 @@ def test_read_trace_record_schema_invalid_also_fails_closed():
 def test_attainment_report_over_a_verified_record():
     pack = load_pack_dir(PACK_DIR)
     read = read_trace_record(_load_fixture("good_execution.json"), _trusted_jwk())
-    rows = build_attainment_report(pack, read, EU_AI_ACT_TRACE_FIELD_MAP)
+    rows = build_attainment_report(pack, read, FIELD_MAP)
     by_id = {r.outcome_id: r for r in rows}
 
-    assert by_id["EU-53"].status == STATUS_ESTABLISHED
-    assert by_id["EU-14-3"].status == STATUS_ESTABLISHED  # enforcement_mode="enforce"
-    # No TRACE-side mapping declared at all for these three -- honest
-    # not_present, never inferred.
-    assert by_id["EU-75"].status == STATUS_NOT_PRESENT
-    assert by_id["EU-04"].status == STATUS_NOT_PRESENT
-    assert by_id["EU-50-1"].status == STATUS_NOT_PRESENT
+    assert by_id["T-MODEL"].status == STATUS_ESTABLISHED
+    assert by_id["T-POLICY"].status == STATUS_ESTABLISHED  # enforcement_mode="enforce"
+    # No TRACE-side mapping declared -- honest not_present, never inferred.
+    assert by_id["T-UNMAPPED"].status == STATUS_NOT_PRESENT
     assert all(r.source == SOURCE_TRACE for r in rows)
     assert len(rows) == len(pack.outcomes)
 
@@ -156,25 +128,25 @@ def test_attainment_report_rule_violation_is_failed_not_not_present():
     pack = load_pack_dir(PACK_DIR)
     read = read_trace_record(_load_fixture("oversight_declared.json"), _trusted_jwk())
     assert read.status == READ_VERIFIED  # this record is honestly signed; only its content fails the rule
-    rows = build_attainment_report(pack, read, EU_AI_ACT_TRACE_FIELD_MAP)
+    rows = build_attainment_report(pack, read, FIELD_MAP)
     by_id = {r.outcome_id: r for r in rows}
 
-    assert by_id["EU-14-3"].status == STATUS_FAILED
-    assert "declared" not in by_id["EU-14-3"].detail or "resolved value" in by_id["EU-14-3"].detail
-    # EU-53's mapping is untouched by this fixture's change -- still established.
-    assert by_id["EU-53"].status == STATUS_ESTABLISHED
+    assert by_id["T-POLICY"].status == STATUS_FAILED
+    assert "declared" not in by_id["T-POLICY"].detail or "resolved value" in by_id["T-POLICY"].detail
+    # T-MODEL's mapping is untouched by this fixture's change -- still established.
+    assert by_id["T-MODEL"].status == STATUS_ESTABLISHED
 
 
 @requires_agentrust_trace
 def test_field_absent_on_a_verified_record_is_not_present_not_failed():
-    """EU-75 has no mapping (asserted above); this test proves the OTHER
+    """T-UNMAPPED has no mapping (asserted above); this test proves the OTHER
     absence path -- a mapped outcome whose field genuinely isn't on this
     particular verified record -- also renders not_present, by wiring a
     fresh mapping at a field this pack's fixtures never set."""
     pack = load_pack_dir(PACK_DIR)
     read = read_trace_record(_load_fixture("good_execution.json"), _trusted_jwk())
     field_map = {
-        "EU-53": TraceFieldCheck(
+        "T-MODEL": TraceFieldCheck(
             field_names=("transparency",),
             resolve=lambda record: (record.transparency,),
             rule=lambda values: values[0] is not None,
@@ -182,7 +154,7 @@ def test_field_absent_on_a_verified_record_is_not_present_not_failed():
         )
     }
     rows = build_attainment_report(pack, read, field_map)
-    row = next(r for r in rows if r.outcome_id == "EU-53")
+    row = next(r for r in rows if r.outcome_id == "T-MODEL")
     assert row.status == STATUS_NOT_PRESENT
     assert row.status != STATUS_FAILED
 
@@ -207,18 +179,18 @@ def test_tampered_record_reports_failed_never_not_present():
     read = read_trace_record(_load_fixture("tampered_execution.json"), _trusted_jwk())
     assert read.status == READ_FAILED
 
-    rows = build_attainment_report(pack, read, EU_AI_ACT_TRACE_FIELD_MAP)
+    rows = build_attainment_report(pack, read, FIELD_MAP)
     by_id = {r.outcome_id: r for r in rows}
 
     # Mapped outcomes: FAILED, never NOT_PRESENT.
-    assert by_id["EU-53"].status == STATUS_FAILED
-    assert by_id["EU-14-3"].status == STATUS_FAILED
-    for outcome_id in ("EU-53", "EU-14-3"):
+    assert by_id["T-MODEL"].status == STATUS_FAILED
+    assert by_id["T-POLICY"].status == STATUS_FAILED
+    for outcome_id in ("T-MODEL", "T-POLICY"):
         assert by_id[outcome_id].status != STATUS_NOT_PRESENT
         assert "verification" in by_id[outcome_id].detail or "InvalidSignature" in by_id[outcome_id].detail
 
     # Unmapped outcomes: unaffected by the failed read, still NOT_PRESENT.
-    for outcome_id in ("EU-75", "EU-04", "EU-50-1"):
+    for outcome_id in ("T-UNMAPPED",):
         assert by_id[outcome_id].status == STATUS_NOT_PRESENT
 
 
@@ -229,7 +201,7 @@ def test_tampered_record_reports_failed_never_not_present():
 def test_render_terminal_includes_every_row_and_its_source():
     pack = load_pack_dir(PACK_DIR)
     read = read_trace_record(_load_fixture("good_execution.json"), _trusted_jwk())
-    rows = build_attainment_report(pack, read, EU_AI_ACT_TRACE_FIELD_MAP)
+    rows = build_attainment_report(pack, read, FIELD_MAP)
     text = render_terminal(rows)
     for row in rows:
         assert row.outcome_id in text

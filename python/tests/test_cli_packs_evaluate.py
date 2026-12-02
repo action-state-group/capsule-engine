@@ -127,8 +127,8 @@ def test_an_action_missing_a_required_field_is_not_met_as_met(tmp_path, capsys):
 
 
 def test_a_declared_outcome_is_listed_not_evaluable(tmp_path, capsys):
-    eu = Path(__file__).parent.parent / "capsule_engine" / "packs" / "catalog" / "eu-ai-act"
-    rc, out, _ = _run(tmp_path, capsys, [{"action_type": "decide", "at": "2026-11-01T00:00:00Z"}], pack=eu)
+    declared = Path(__file__).parent / "fixtures" / "packs" / "trace-attainment"
+    rc, out, _ = _run(tmp_path, capsys, [{"action_type": "decide", "at": "2026-11-01T00:00:00Z"}], pack=declared)
     assert rc == 0
     rows = json.loads(out)["rows"]
     assert rows and {r["result"] for r in rows} == {"not_evaluable"}

@@ -10,7 +10,7 @@ forward" split ``packs.schema.Obligation``/``EvidenceContract`` already draw for
 pack's own obligations/outcomes.
 
 **Evidence-class taxonomy: FACT/RULE/JUDGED/CONFIRM/STATE/DOC.** Reconciled to be
-ONE definition with the ``eu-ai-act`` catalog pack's pack.yaml, which already established
+ONE definition with the EU AI Act obligations pack (evidencebook-skills ``eu-ai-act-obligations``), which already established
 FACT/RULE/JUDGED/CONFIRM/DOC as its own "Evidence-class -> schema mapping" comment
 (mode: FACT -> structural/value, RULE -> structural, JUDGED -> judged, CONFIRM ->
 structural + an external-confirmation evidence_instrument, DOC -> structural,
