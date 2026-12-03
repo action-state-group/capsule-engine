@@ -60,6 +60,19 @@ on stdout and one line on stderr. The decision is about one counterparty and is 
 command prints it to the caller's stdout and exports nothing. `cmd/capsule-engine` tests it over
 every shared vector.
 
+`capsule-engine admission validate --pack pack-definition.json [--pack-id ID --digest SHA256]`
+loads the pack exactly as `admission evaluate` does (`admission.Load`, or `admission.LoadPinned`
+with the pin) and decides nothing. Exit 0 prints one JSON line, `{"kind": "admission", "pack_id":
+..., "definition_digest": ...}` (the SHA-256 of the pack's bytes); exit 2 prints nothing on stdout
+and the loader's refusal as one line on stderr, so a pack author or tool learns whether the
+evaluator accepts a pack without a copy of the loader. Its tests run the loader's whole refusal
+corpus (`conformance-vectors/admission/v0/refusals.json`) through it. It reads only the compiled
+pack: compiling a `pack-source.yaml` stays with evidencebook-skills' `pack_compile.py`. A live
+(guard) pack is validated by the Python package's command of the same name, `capsule-engine packs
+validate --pack DIR` (pip `capsule-engine`), because the live loader is Python's. On every command
+here a refusal is one line: line breaks in an error read `; `, and other control characters are
+escaped.
+
 With `--admit FILE`, stdout also holds `admit`, the decision as the body of an x-deal-v1 `admit`
 record for the caller to seal in its own journal (evidencebook `dealprofile/x-deal-v1/PROFILE.md`,
 `admit`; capsule-engine#303), and `admits_deal`. The file holds what only the caller has:
@@ -77,7 +90,14 @@ call is `Decision.Admit(AdmitRefs)` (Rust `Decision::admit`), decided the same i
 `capsule-engine guard check [--pack ID]` reads one `external-check-input/v0` on stdin and prints one
 `external-check-result/v0`: the record and its history checked with this module's guard, one finding
 per rule, caps as one finding per limit (`r05-spending-limits#per_purchase`, `#7d`). It is a deal
-profile's rules checker (`capsulectl profile update --rules-checker FILE`, pinned by sha256). The
+profile's rules checker (`capsulectl profile update --rules-checker FILE`, pinned by sha256). A
+finding that moved the decision carries `disposition`, `ask` or `deny`: what the engine did with that
+rule's result on its own (`guard.RuleResult.Disposition`). It is the engine's effective disposition,
+not the pack's declared `DO`, `ASK` or `NEVER`: a declared ASK on an integrity check such as `dedupe`
+still refuses, a first-time merchant asks whatever the rule declares, and nothing asks on an action
+class with no approver. Every failing finding carries one; so does a check that held or refused the
+action without failing (a caps window the history cannot decide, a check that fails closed); a pass
+carries none. An escalation has only `ask`; a `deny` finding means the verdict is `deny`. The
 packs and the two schemas are embedded, so the binary stands alone; the schemas are evidencebook's
 public copies (`cmd/capsule-engine/schemas/PROVENANCE.json`). The pack is `--pack`, else the
 input's `rules_pin`, else its `party_role` (a buyer, or no `party_role`: `asg/everyday/0.3.10`; a seller:

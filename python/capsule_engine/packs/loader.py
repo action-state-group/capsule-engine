@@ -1447,9 +1447,14 @@ def _read_pack_source(data: dict, pack_id: str) -> None:
             PACK_VERSION_MISMATCH,
             f"pack_version={data.get('pack_version')!r} must equal the version in pack_id {pack_id!r} ({version!r})",
         )
-    for idx, entry in enumerate(data.get("obligations") or ()):
+    obligations = data.get("obligations")
+    if obligations is not None and not isinstance(obligations, list):
+        # Refused here, before the tiers are read; _parse_obligations refuses
+        # it too, but this check runs first.
+        raise PackDefinitionError(MALFORMED_PACK, "'obligations' must be a list")
+    for idx, entry in enumerate(obligations or ()):
         tier = entry.get("requirement_tier") if isinstance(entry, dict) else None
-        if tier is not None and tier not in REQUIREMENT_TIER_VALUES:
+        if tier is not None and (not isinstance(tier, str) or tier not in REQUIREMENT_TIER_VALUES):
             raise PackDefinitionError(
                 INVALID_TIER,
                 f"obligations[{idx}].requirement_tier={tier!r} must be one of {sorted(REQUIREMENT_TIER_VALUES)}",

@@ -1,7 +1,13 @@
 // Command capsule-engine runs capsule-engine's Go evaluators for callers that
-// are not Go. Today it has one command:
+// are not Go. It has three commands:
 //
 //	capsule-engine admission evaluate --pack FILE [--pack-id ID --digest SHA256] [--input FILE] [--admit FILE]
+//	capsule-engine admission validate --pack FILE [--pack-id ID --digest SHA256]
+//	capsule-engine guard check [--pack ID] [--limits PROFILE.json] [--unchecked-caps PERIODS] < external-check-input.json
+//
+// (The Python package's console script is also named capsule-engine; its
+// live-pack verbs, such as `packs validate`, are there, because the live
+// pack loader is Python's.)
 //
 // It loads an admission pack (pack-definition.json), reads Inputs as JSON
 // (the "input" of a conformance vector: conformance-vectors/admission/v0)
@@ -22,6 +28,19 @@
 // verdict is in the output); 2 when it could not be: a usage error, an
 // unreadable or refused pack, a pin that does not match, or unusable input.
 // Nothing is printed to stdout in that case; the reason is one line on stderr.
+//
+// admission validate loads the pack exactly as admission evaluate does
+// (admission.Load, or admission.LoadPinned with --pack-id and --digest) and
+// decides nothing: exit 0 prints one JSON line {"kind":"admission",
+// "pack_id":..., "definition_digest":...}, the SHA-256 of the pack's bytes;
+// exit 2 prints nothing on stdout and the loader's refusal as one line on
+// stderr. It reads only a compiled pack-definition.json: compiling a pack
+// source, and the checks a source alone allows, are evidencebook-skills'
+// pack_compile.py.
+//
+// Every refusal on stderr is one line: a line break in an error (the loader
+// joins several refusals with one) reads "; ", and any other control
+// character is escaped (oneLine).
 package main
 
 import (
@@ -35,6 +54,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/action-state-group/capsule-engine/go/admission"
 	"github.com/action-state-group/capsule-engine/go/canon"
@@ -42,65 +62,125 @@ import (
 
 const exitUnusable = 2
 
+const usage = "usage: capsule-engine admission evaluate --pack FILE [--pack-id ID --digest SHA256] [--input FILE] [--admit FILE]" +
+	" | capsule-engine admission validate --pack FILE [--pack-id ID --digest SHA256]" +
+	" | capsule-engine guard check [--pack ID] [--limits PROFILE.json] [--unchecked-caps per_action,window]"
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) >= 2 && args[0] == "guard" && args[1] == "check" {
-		if err := guardCheck(args[2:], stdin, stdout); err != nil {
-			fmt.Fprintln(stderr, "capsule-engine:", err)
-			return exitUnusable
-		}
+	err := dispatch(args, stdin, stdout)
+	switch {
+	case err == nil:
 		return 0
+	case errors.Is(err, errUsage):
+		// The usage line is printed as it is, with no "capsule-engine:".
+		fmt.Fprintln(stderr, usage)
+	default:
+		fmt.Fprintln(stderr, "capsule-engine: "+oneLine(err.Error()))
 	}
-	if len(args) < 2 || args[0] != "admission" || args[1] != "evaluate" {
-		fmt.Fprintln(stderr, "usage: capsule-engine admission evaluate --pack FILE [--pack-id ID --digest SHA256] [--input FILE] [--admit FILE] | capsule-engine guard check [--pack ID]")
-		return exitUnusable
+	return exitUnusable
+}
+
+// errUsage is a command line that names no command.
+var errUsage = errors.New("usage")
+
+func dispatch(args []string, stdin io.Reader, stdout io.Writer) error {
+	switch {
+	case len(args) >= 2 && args[0] == "guard" && args[1] == "check":
+		return guardCheck(args[2:], stdin, stdout)
+	case len(args) >= 2 && args[0] == "admission" && (args[1] == "evaluate" || args[1] == "validate"):
+	default:
+		return errUsage
 	}
-	fs := flag.NewFlagSet("admission evaluate", flag.ContinueOnError)
+	fs := flag.NewFlagSet("admission "+args[1], flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	packPath := fs.String("pack", "", "admission pack-definition.json")
 	packID := fs.String("pack-id", "", "the pack_id the pack must have (with --digest)")
 	digest := fs.String("digest", "", "the definition_digest the pack must have (with --pack-id)")
-	inputPath := fs.String("input", "", "inputs as JSON; stdin when empty or -")
-	admitPath := fs.String("admit", "", "the caller's x-deal-v1 admit refs as JSON; prints the admit body")
+	var inputPath, admitPath *string
+	if args[1] == "evaluate" {
+		inputPath = fs.String("input", "", "inputs as JSON; stdin when empty or -")
+		admitPath = fs.String("admit", "", "the caller's x-deal-v1 admit refs as JSON; prints the admit body")
+	}
 	if err := fs.Parse(args[2:]); err != nil {
-		fmt.Fprintln(stderr, "capsule-engine:", err)
-		return exitUnusable
+		return err
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "capsule-engine: unexpected argument", fs.Arg(0))
-		return exitUnusable
+		return fmt.Errorf("unexpected argument %s", fs.Arg(0))
 	}
-	if err := evaluate(*packPath, *packID, *digest, *inputPath, *admitPath, stdin, stdout); err != nil {
-		fmt.Fprintln(stderr, "capsule-engine:", err)
-		return exitUnusable
+	p, err := loadPack(*packPath, *packID, *digest)
+	if err != nil {
+		return err
 	}
-	return 0
+	if args[1] == "validate" {
+		return validated(p, stdout)
+	}
+	return evaluate(p, *inputPath, *admitPath, stdin, stdout)
 }
 
-func evaluate(packPath, packID, digest, inputPath, admitPath string, stdin io.Reader, stdout io.Writer) error {
-	if packPath == "" {
-		return errors.New("--pack is required")
+// loadPack reads the admission pack at path, pinned when packID and digest
+// are given.
+func loadPack(path, packID, digest string) (*admission.Pack, error) {
+	if path == "" {
+		return nil, errors.New("--pack is required")
 	}
 	if (packID == "") != (digest == "") {
-		return errors.New("--pack-id and --digest go together")
+		return nil, errors.New("--pack-id and --digest go together")
 	}
-	src, err := os.ReadFile(packPath)
+	src, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var p *admission.Pack
 	if packID != "" {
-		p, err = admission.LoadPinned(src, packID, digest)
-	} else {
-		p, err = admission.Load(src)
+		return admission.LoadPinned(src, packID, digest)
 	}
+	return admission.Load(src)
+}
+
+// validated prints the pack the loader accepted, as admission validate's one
+// JSON line.
+func validated(p *admission.Pack, stdout io.Writer) error {
+	out, err := json.Marshal(struct {
+		Kind             string `json:"kind"`
+		PackID           string `json:"pack_id"`
+		DefinitionDigest string `json:"definition_digest"`
+	}{"admission", p.ID, p.Digest})
 	if err != nil {
 		return err
 	}
-	var raw []byte
+	_, err = fmt.Fprintln(stdout, string(out))
+	return err
+}
+
+// oneLine is msg as one line of text: a line break (with a carriage return
+// before it, if any) reads "; ", and any other control character, C0, DEL,
+// C1 or a Unicode line or paragraph separator, is escaped as \uXXXX. A
+// refusal can carry text from the caller's file (a row id), and a pack the
+// loader refuses for several reasons joins them with line breaks.
+func oneLine(msg string) string {
+	msg = strings.ReplaceAll(msg, "\r\n", "\n")
+	var b strings.Builder
+	for _, r := range msg {
+		switch {
+		case r == '\n':
+			b.WriteString("; ")
+		case r < 0x20 || (r >= 0x7f && r <= 0x9f) || r == '\u2028' || r == '\u2029':
+			fmt.Fprintf(&b, "\\u%04x", r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func evaluate(p *admission.Pack, inputPath, admitPath string, stdin io.Reader, stdout io.Writer) error {
+	var (
+		raw []byte
+		err error
+	)
 	if inputPath == "" || inputPath == "-" {
 		raw, err = io.ReadAll(stdin)
 	} else {

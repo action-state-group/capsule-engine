@@ -855,6 +855,13 @@ type Decision struct {
 	// not_evaluable with Refused when it is denied for want of an approver,
 	// and not_evaluable when the record is in no deal.
 	askedUnevaluated []string
+	// approver and askChecks are what decide was given: whether the action's
+	// class has an approver, and the checks whose failures ask (the pack's
+	// ASK set, with counterparty_list when its disposition is ask). The
+	// report reads them to say what each failing rule does on its own
+	// (RuleResult.Disposition).
+	approver  bool
+	askChecks map[string]bool
 }
 
 // anyFailed is whether any constraint failed.
@@ -1182,7 +1189,7 @@ func (e *Engine) checkWith(a Action, h History, in checkInputs) (Decision, error
 		}
 	}
 	return Decision{Outcome: outcome, Constraints: cs, refusedForTaxonomy: refused, notEvaluated: notEvaluated,
-		askedUnevaluated: askedUnevaluated}, nil
+		askedUnevaluated: askedUnevaluated, approver: approver, askChecks: asks}, nil
 }
 
 // asksUnevaluated are the checks in cs that could not be evaluated and ask,
@@ -1384,7 +1391,7 @@ func decide(cs []Constraint, hasApprover, gateAsks bool, askChecks map[string]bo
 	for _, c := range cs {
 		if c.Result == Fail {
 			fails++
-			allEscalatable = allEscalatable && (escalatable[c.ID] || askChecks[c.ID] || c.asksApprover || c.ID == "action_class_gate" && gateAsks)
+			allEscalatable = allEscalatable && (failureAsks(c, askChecks) || c.ID == "action_class_gate" && gateAsks)
 		}
 	}
 	switch {
@@ -1394,6 +1401,14 @@ func decide(cs []Constraint, hasApprover, gateAsks bool, askChecks map[string]bo
 		return Escalate
 	}
 	return Deny
+}
+
+// failureAsks is whether a failure of c, a check other than
+// action_class_gate, asks an approver rather than refuses: its check is
+// escalatable or in askChecks, or the check marked the failure asksApprover.
+// Whether it then asks also needs the class to have an approver (decide).
+func failureAsks(c Constraint, askChecks map[string]bool) bool {
+	return escalatable[c.ID] || askChecks[c.ID] || c.asksApprover
 }
 
 // gateFailuresAsk is capsule-engine guards/engine.py _gate_failures_ask
