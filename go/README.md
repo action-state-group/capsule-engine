@@ -75,13 +75,14 @@ call is `Decision.Admit(AdmitRefs)` (Rust `Decision::admit`), decided the same i
 `capsule-engine admission validate --pack pack-definition.json [--pack-id ID --digest SHA256]`
 loads the pack exactly as `admission evaluate` does (`admission.Load`, or `admission.LoadPinned`
 with the pin) and decides nothing. A `--pack-id` or `--digest` given empty is refused, on both commands. Exit 0 prints one JSON line, `{"kind": "admission", "pack_id":
-..., "definition_digest": ...}` (the SHA-256 of the pack's bytes); exit 2 prints nothing on stdout
+..., "definition_digest": ...}` (the SHA-256 of the pack file's bytes, the value `--digest` pins); exit 2 prints nothing on stdout
 and the loader's refusal as one line on stderr, so a pack author or tool learns whether the
 evaluator accepts a pack without a copy of the loader. Its tests run the loader's whole refusal
 corpus (`conformance-vectors/admission/v0/refusals.json`) through it. It reads only the compiled
 pack: compiling a `pack-source.yaml` stays with evidencebook-skills' `pack_compile.py`. A live
-(guard) pack is validated by the Python package's command of the same name, `capsule-engine packs
-validate --pack DIR` (pip `capsule-engine`), because the live loader is Python's. On every command
+(guard) pack is validated by the Python package's `capsule-engine packs validate --pack DIR` (pip
+`capsule-engine`), because the live loader is Python's; its `definition_digest` is the SHA-256 over
+the canonical definition, not over the file's bytes. On every command
 here a refusal is one line: line breaks in an error read `; `, and other control characters are
 escaped.
 

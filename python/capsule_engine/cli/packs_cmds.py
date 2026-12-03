@@ -227,7 +227,8 @@ def _cmd_packs_validate(args: argparse.Namespace) -> int:
     (``load_pack_dir``: its ``pack-source.yaml`` or deprecated ``pack.yaml``,
     every fold file and inline constraint it references) and decide nothing.
     Exit 0 prints one JSON line, ``{"kind": "live", "pack_id": ...,
-    "definition_digest": ...}``; exit 2 prints nothing on stdout and one line
+    "definition_digest": ...}`` (SHA-256 over the canonical definition, the
+    digest a manifest's ``PackRef.digest`` cites); exit 2 prints nothing on stdout and one line
     on stderr, ``capsule-engine packs validate: pack refused: <reason code>:
     <message>`` (reason codes: ``packs/errors.py``; ``malformed_pack`` also
     for a member of a type the loader does not check by name), or ``pack
@@ -322,13 +323,16 @@ def add_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
         "validate",
         help="load a live pack directory with the engine's loader and print its pack_id and definition_digest "
         "as JSON (exit 2 with the loader's refusal on stderr)",
-        description="Load a live pack directory (its pack-source.yaml, and every fold file and inline wicket it "
-        "references) with the engine's own loader, and decide nothing. Exit 0 prints one JSON line: kind, pack_id "
-        "and definition_digest. Exit 2 prints nothing on stdout and one line on stderr: 'pack refused: <reason "
-        "code>: <message>', or 'pack could not be read: ...'. An admission pack is validated by the Go command, "
-        "capsule-engine admission validate.",
+        description="Load a live pack directory (its pack-source.yaml, and every fold file and inline constraint "
+        "it references) with the engine's own loader, without evaluating any action. Exit 0 prints one JSON line: "
+        "kind, pack_id and definition_digest (SHA-256 over the canonical definition, the digest a manifest's "
+        "PackRef.digest cites). Exit 2 prints nothing on stdout and one line on stderr: 'capsule-engine packs "
+        "validate: pack refused: <reason code>: <message>', or 'capsule-engine packs validate: pack could not be "
+        "read: ...'. An admission pack is validated by the Go command, capsule-engine admission validate.",
     )
-    p_validate.add_argument("--pack", required=True, help="path to a live pack directory (pack-source.yaml)")
+    p_validate.add_argument(
+        "--pack", required=True, help="path to a live pack directory (the folder that holds pack-source.yaml)"
+    )
     p_validate.set_defaults(func=_cmd_packs_validate)
 
     p_pre = packs_sub.add_parser(
