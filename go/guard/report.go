@@ -84,15 +84,25 @@ type ReportPack struct {
 
 // RuleResult is one rule's verdict. Reason is set on every verdict but a
 // pass. Limit, Value and Window are set where the check has them.
+//
+// Disposition is what this rule's result does to the action on its own, as
+// the engine decided it (DispositionAsk or DispositionDeny); it is set where
+// the rule moved the decision and empty otherwise (Report). It is the
+// engine's effective disposition, not the pack's declared default_disposition
+// (DO, ASK or NEVER), which can differ: a declared ASK on an integrity check
+// such as dedupe still refuses, a check the engine treats as escalatable
+// asks whatever the pack declares, and nothing asks on an action class with
+// no approver. So deny here does not mean the pack declares NEVER.
 type RuleResult struct {
-	Rule    string      `json:"rule"`
-	Check   string      `json:"check"`
-	Verdict string      `json:"verdict"`
-	Reason  string      `json:"reason,omitempty"`
-	Limit   *RuleLimit  `json:"limit,omitempty"`
-	Value   *RuleValue  `json:"value,omitempty"`
-	Window  *RuleWindow `json:"window,omitempty"`
-	Parts   []RulePart  `json:"parts,omitempty"`
+	Rule        string      `json:"rule"`
+	Check       string      `json:"check"`
+	Verdict     string      `json:"verdict"`
+	Disposition string      `json:"disposition,omitempty"`
+	Reason      string      `json:"reason,omitempty"`
+	Limit       *RuleLimit  `json:"limit,omitempty"`
+	Value       *RuleValue  `json:"value,omitempty"`
+	Window      *RuleWindow `json:"window,omitempty"`
+	Parts       []RulePart  `json:"parts,omitempty"`
 }
 
 // RulePart is one of caps' limits with its own verdict: "per_action" (the
@@ -104,8 +114,12 @@ type RuleResult struct {
 // verdict VerdictUnchecked (LimitSource host_left_unchecked) compared
 // nothing: its ThresholdMinor and ObservedMinor are zero and mean no limit.
 type RulePart struct {
-	Limit          string            `json:"limit"`
-	Verdict        string            `json:"verdict"`
+	Limit   string `json:"limit"`
+	Verdict string `json:"verdict"`
+	// Disposition is this limit's own, as RuleResult.Disposition: a failing
+	// limit carries the caps rule's, an unevaluated one only when caps
+	// itself held the action.
+	Disposition    string            `json:"disposition,omitempty"`
 	Reason         string            `json:"reason,omitempty"`
 	ThresholdMinor int64             `json:"threshold_minor"`
 	ObservedMinor  int64             `json:"observed_minor"`
@@ -164,6 +178,13 @@ type RuleWindow struct {
 	Duration string `json:"duration,omitempty"`
 }
 
+// The dispositions a rule result carries (RuleResult.Disposition): the
+// action is asked about (an approver may let it go ahead) or refused.
+const (
+	DispositionAsk  = "ask"
+	DispositionDeny = "deny"
+)
+
 // referenceRule names the engine's own reference check when no pack rule
 // cites it (the text output's label). asg/seller/0.1.0 cites it for rule s12,
 // whose row it then is.
@@ -196,16 +217,22 @@ func (e *Engine) citesReference() bool {
 func (e *Engine) Report(a Action, d Decision) CheckReport {
 	r := CheckReport{Pack: ReportPack{ID: e.pack.ID, DefinitionDigest: e.pack.DefinitionDigest}, Decision: d.Outcome}
 	blocked := false
+	// measured[i] is the constraint and selector behind r.Rules[i], for the
+	// dispositions set once the decision is labelled; nil for a row no
+	// check measured.
+	var measured []*Constraint
 	for _, rule := range e.pack.Rules {
 		if rule.Check == "" {
 			r.Rules = append(r.Rules, RuleResult{Rule: rule.ID, Check: "", Verdict: VerdictNotEvaluable,
 				Reason: DeclaredNotMeasured})
+			measured = append(measured, nil)
 			continue
 		}
 		c, ok := d.Constraint(rule.Check)
 		if !ok {
 			r.Rules = append(r.Rules, RuleResult{Rule: rule.ID, Check: rule.Check, Verdict: VerdictNotEvaluable,
 				Reason: "the engine produced no result for this check"})
+			measured = append(measured, nil)
 			blocked = true
 			continue
 		}
@@ -219,16 +246,19 @@ func (e *Engine) Report(a Action, d Decision) CheckReport {
 		}
 		blocked = blocked || blocks
 		r.Rules = append(r.Rules, res)
+		measured = append(measured, &c)
 	}
 	if c, ok := d.Constraint("verify_before_dispatch"); ok && !e.citesReference() {
 		res, blocks := e.ruleResult(referenceRule, a, c)
 		blocked = blocked || blocks
 		r.Rules = append(r.Rules, res)
+		measured = append(measured, &c)
 	}
 	if c, ok := d.Constraint("required_fields"); ok {
 		res, blocks := e.ruleResult(semanticsRule, a, c)
 		blocked = blocked || blocks
 		r.Rules = append(r.Rules, res)
+		measured = append(measured, &c)
 	}
 	r.Inputs = inputs(a, d)
 	if r.Decision == Allow && blocked {
@@ -274,7 +304,78 @@ func (e *Engine) Report(a Action, d Decision) CheckReport {
 			r.Decision = VerdictNotEvaluable
 		}
 	}
+	e.setDispositions(&r, d, measured)
 	return r
+}
+
+// setDispositions sets each row's Disposition once r is labelled. A failing
+// row carries what its failure does on its own (failDisposition). A row that
+// did not pass and did not fail carries one only where its check decided the
+// outcome: a check that fails closed refused the action (deny), whether its
+// row reads not_evaluable or not_applicable; an unevaluated row of a check
+// that holds when it cannot be evaluated (Decision.askedUnevaluated, set only
+// when nothing failed) carries the report's own label, ask when it escalates
+// and deny when it is refused, and none when the label is neither (a record
+// in no deal, whose refusal the deal_id_conflict row and the verdict carry).
+// Any other row carries none. A caps row's limits each carry their own.
+func (e *Engine) setDispositions(r *CheckReport, d Decision, measured []*Constraint) {
+	held := ""
+	switch {
+	case r.Decision == Escalate:
+		held = DispositionAsk
+	case r.Refused:
+		held = DispositionDeny
+	}
+	of := func(verdict string, c *Constraint) string {
+		switch {
+		case verdict == VerdictFail:
+			return e.failDisposition(*c, d)
+		case verdict == VerdictPass || verdict == VerdictUnchecked:
+			return ""
+		case slices.Contains(d.notEvaluated, c.ID):
+			// A check that fails closed refused the action whatever its row
+			// reads: not_evaluable, or not_applicable naming the field the
+			// deal does not state (single_commitment with no history).
+			return DispositionDeny
+		case verdict == VerdictNotEvaluable && slices.Contains(d.askedUnevaluated, c.ID):
+			return held
+		}
+		return ""
+	}
+	for i, src := range measured {
+		if src == nil {
+			continue
+		}
+		res := &r.Rules[i]
+		res.Disposition = of(res.Verdict, src)
+		for j := range res.Parts {
+			res.Parts[j].Disposition = of(res.Parts[j].Verdict, src)
+		}
+	}
+}
+
+// failDisposition is what a failure of c does on its own, as decide treats
+// it: it asks when the action's class has an approver and the failure is
+// escalatable; any other failure refuses. action_class_gate is one failure
+// however many of its selectors matched: it asks only when every selector it
+// failed on is in the ASK gate set (gateFailuresAsk), so each of its rules
+// that failed asks then and refuses otherwise. A rule whose own selector asks
+// still refuses when another failed selector on the same gate does not, since
+// the gate refuses the action. A gate that failed closed matched no selector,
+// so every rule on it refuses.
+func (e *Engine) failDisposition(c Constraint, d Decision) string {
+	asks := false
+	switch {
+	case !d.approver:
+	case c.ID != "action_class_gate":
+		asks = failureAsks(c, d.askChecks)
+	default:
+		asks = e.gateFailuresAsk([]Constraint{c})
+	}
+	if asks {
+		return DispositionAsk
+	}
+	return DispositionDeny
 }
 
 // selectorResult is capsule-engine packs/obligation_results.py at a5e9e30

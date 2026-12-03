@@ -85,13 +85,18 @@ type externalResult struct {
 // externalFinding is one finding. Limit and Value are numbers (minor units)
 // or absent: a sentence is for a person, and a figure in a string can read as
 // personal data. Reason is a short clause, on fail and not_evaluable only.
+// Disposition is the guard's (guard.RuleResult.Disposition): what the rule's
+// result did to the action on its own, ask or deny, where it moved the
+// decision; it is the engine's effective disposition, not the pack's
+// declared DO, ASK or NEVER.
 type externalFinding struct {
-	ID      string `json:"id"`
-	Check   string `json:"check,omitempty"`
-	Verdict string `json:"verdict"`
-	Reason  string `json:"reason,omitempty"`
-	Limit   *int64 `json:"limit,omitempty"`
-	Value   *int64 `json:"value,omitempty"`
+	ID          string `json:"id"`
+	Check       string `json:"check,omitempty"`
+	Verdict     string `json:"verdict"`
+	Disposition string `json:"disposition,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Limit       *int64 `json:"limit,omitempty"`
+	Value       *int64 `json:"value,omitempty"`
 }
 
 func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
@@ -355,7 +360,7 @@ func externalResultOf(rep guard.CheckReport) externalResult {
 			r.Findings = append(r.Findings, capsFindings(rule)...)
 			continue
 		}
-		f := externalFinding{ID: rule.Rule, Check: rule.Check, Verdict: rule.Verdict}
+		f := externalFinding{ID: rule.Rule, Check: rule.Check, Verdict: rule.Verdict, Disposition: rule.Disposition}
 		if rule.Verdict == guard.VerdictFail || rule.Verdict == guard.VerdictNotEvaluable || statesNo(rule.Reason) {
 			f.Reason = shortReason(rule.Reason)
 		}
@@ -380,7 +385,7 @@ func capsFindings(rule guard.RuleResult) []externalFinding {
 			// limit, so there is no finding for it (not a pass).
 			continue
 		}
-		f := externalFinding{Check: rule.Check, Verdict: p.Verdict}
+		f := externalFinding{Check: rule.Check, Verdict: p.Verdict, Disposition: p.Disposition}
 		threshold := p.ThresholdMinor
 		f.Limit = &threshold
 		if p.Verdict != guard.VerdictNotEvaluable {

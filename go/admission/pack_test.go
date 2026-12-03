@@ -1,13 +1,12 @@
 package admission
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-engine/go/canon"
+	"github.com/action-state-group/capsule-engine/go/internal/refusalvec"
 )
 
 func ladderSource(t *testing.T) []byte {
@@ -37,106 +36,19 @@ func TestLoadPinned(t *testing.T) {
 	}
 }
 
-// refusalVectors is conformance-vectors/admission/v0/refusals.json: the
-// admission design rules (capsule-engine#265) as the loader holds them, and
-// the exact-JCS rule. The Rust loader decides the same file.
-type refusalVectors struct {
-	Cases []struct {
-		Case string `json:"case"`
-		Base string `json:"base"`
-		Ops  []struct {
-			Set    []any `json:"set"`
-			Delete []any `json:"delete"`
-			Value  any   `json:"value"`
-		} `json:"ops"`
-		Want string `json:"want"`
-	} `json:"cases"`
-	Raw []struct {
-		Case  string `json:"case"`
-		Bytes string `json:"bytes"`
-		Want  string `json:"want"`
-	} `json:"raw"`
-}
-
-// applyOp sets or deletes the member at path (object keys and array
-// indexes) in doc.
-func applyOp(doc any, path []any, value any, del bool) any {
-	if len(path) == 0 {
-		return value
-	}
-	switch node := doc.(type) {
-	case map[string]any:
-		k := path[0].(string)
-		if len(path) == 1 && del {
-			delete(node, k)
-			return node
-		}
-		node[k] = applyOp(node[k], path[1:], value, del)
-		return node
-	case []any:
-		n, err := path[0].(json.Number).Int64()
-		if err != nil {
-			panic("refusals.json: an array index that is not an integer")
-		}
-		i := int(n)
-		node[i] = applyOp(node[i], path[1:], value, del)
-		return node
-	}
-	panic("refusals.json: a path through a scalar")
-}
-
+// TestRefusalVectors decides conformance-vectors/admission/v0/refusals.json:
+// the admission design rules (capsule-engine#265) as the loader holds them,
+// and the exact-JCS rule. The Rust loader decides the same file, and the
+// command's `admission validate` runs it too (internal/refusalvec builds the
+// cases for both).
 func TestRefusalVectors(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(vectorDir, "refusals.json"))
+	vectors, err := refusalvec.Load(vectorDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var v refusalVectors
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.UseNumber()
-	if err := dec.Decode(&v); err != nil {
-		t.Fatal(err)
-	}
-	if len(v.Cases) == 0 || len(v.Raw) == 0 {
-		t.Fatal("no refusal vectors")
-	}
-	refused := func(name string, src []byte, want string) {
-		if _, err := Load(src); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: got %v; want an error containing %q", name, err, want)
+	for _, v := range vectors {
+		if _, err := Load(v.Src); err == nil || !strings.Contains(err.Error(), v.Want) {
+			t.Errorf("%s: got %v; want an error containing %q", v.Case, err, v.Want)
 		}
-	}
-	for _, c := range v.Cases {
-		base, err := os.ReadFile(filepath.Join(vectorDir, filepath.FromSlash(c.Base)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		bd := json.NewDecoder(strings.NewReader(string(base)))
-		bd.UseNumber()
-		var doc any
-		if err := bd.Decode(&doc); err != nil {
-			t.Fatal(err)
-		}
-		for _, op := range c.Ops {
-			if op.Delete != nil {
-				doc = applyOp(doc, op.Delete, nil, true)
-			} else {
-				doc = applyOp(doc, op.Set, op.Value, false)
-			}
-		}
-		js, err := json.Marshal(doc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cv, err := canon.FromJSON(js)
-		if err != nil {
-			t.Fatal(err)
-		}
-		jcs, err := canon.JCS(cv)
-		if err != nil {
-			t.Fatal(err)
-		}
-		refused(c.Case, []byte(jcs), c.Want)
-	}
-	for _, c := range v.Raw {
-		refused(c.Case, []byte(c.Bytes), c.Want)
 	}
 }

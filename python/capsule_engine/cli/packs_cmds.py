@@ -25,6 +25,7 @@ from pathlib import Path
 
 from ..packs import PackDefinitionError, load_pack_dir
 from ..packs import measurability_report as pack_measurability_report
+from ..packs.errors import MALFORMED_PACK
 
 __all__ = ["add_parser"]
 
@@ -205,6 +206,60 @@ def _cmd_packs_evaluate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _one_line(text: str) -> str:
+    """``text`` as one line: a line break reads ``; `` and any other control
+    character (C0, DEL, C1, U+2028, U+2029) is escaped as ``\\uXXXX``. A
+    refusal can repeat text from the pack file, and some carry a multi-line
+    example."""
+    out = []
+    for ch in text.replace("\r\n", "\n"):
+        if ch == "\n":
+            out.append("; ")
+        elif ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ch in "\u2028\u2029":
+            out.append(f"\\u{ord(ch):04x}")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _cmd_packs_validate(args: argparse.Namespace) -> int:
+    """Load a live pack directory with the engine's own loader
+    (``load_pack_dir``: its ``pack-source.yaml`` or deprecated ``pack.yaml``,
+    every fold file and inline constraint it references) and decide nothing.
+    Exit 0 prints one JSON line, ``{"kind": "live", "pack_id": ...,
+    "definition_digest": ...}`` (SHA-256 over the canonical definition, the
+    digest a manifest's ``PackRef.digest`` cites); exit 2 prints nothing on stdout and one line
+    on stderr, ``capsule-engine packs validate: pack refused: <reason code>:
+    <message>`` (reason codes: ``packs/errors.py``; ``malformed_pack`` also
+    for a member of a type the loader does not check by name), or ``pack
+    could not be read: ...`` when a file cannot be read. Compiling a pack source into an
+    Evidence Contract, and checks only a source allows, are evidencebook-skills'
+    pack_compile.py."""
+
+    def unusable(why: str) -> int:
+        print(f"capsule-engine packs validate: {_one_line(why)}", file=sys.stderr)
+        return 2
+
+    try:
+        pack = load_pack_dir(Path(args.pack))
+        # The digest is part of loading: a value the loader reads but the
+        # canonical form cannot hold (an integer past 2^53-1, a float) is
+        # refused here, as PackDefinitionError.
+        digest = pack.definition_digest()
+    except PackDefinitionError as exc:
+        return unusable(f"pack refused: {exc}")
+    except (OSError, UnicodeDecodeError) as exc:
+        return unusable(f"pack could not be read: {exc}")
+    except (TypeError, ValueError, AttributeError, KeyError) as exc:
+        # A member of the wrong type that the loader does not check by name
+        # (a list where it reads a string) surfaces as one of these. It is
+        # still a pack the engine cannot load, so it is refused the same way,
+        # under the loader's code for a malformed pack.
+        return unusable(f"pack refused: {MALFORMED_PACK}: {type(exc).__name__}: {exc}")
+    print(json.dumps({"kind": "live", "pack_id": pack.pack_id, "definition_digest": digest}))
+    return 0
+
+
 def _cmd_packs_preflight(args: argparse.Namespace) -> int:
     """Run the countersign pack checks locally on a bundle, before requesting
     a countersignature: the same module the countersign instance loads."""
@@ -234,7 +289,11 @@ def _cmd_packs_preflight(args: argparse.Namespace) -> int:
 
 
 def add_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
-    packs = sub.add_parser("packs", help="packs-runtime verbs: propose (measurability report), evaluate (decide a live pack's rows)")
+    packs = sub.add_parser(
+        "packs",
+        help="packs-runtime verbs: propose (measurability report), evaluate (decide a live pack's rows), "
+        "validate (load a live pack), preflight (countersign checks on a bundle)",
+    )
     packs_sub = packs.add_subparsers(dest="packs_command")
     packs.set_defaults(packs_parser=packs)
 
@@ -259,6 +318,22 @@ def add_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
     p_evaluate.add_argument("--pack", required=True, help="path to a live pack directory (pack-source.yaml)")
     p_evaluate.add_argument("--input", default=None, help="JSON file {'actions': [...]}; stdin when omitted or -")
     p_evaluate.set_defaults(func=_cmd_packs_evaluate)
+
+    p_validate = packs_sub.add_parser(
+        "validate",
+        help="load a live pack directory with the engine's loader and print its pack_id and definition_digest "
+        "as JSON (exit 2 with the loader's refusal on stderr)",
+        description="Load a live pack directory (its pack-source.yaml, and every fold file and inline constraint "
+        "it references) with the engine's own loader, without evaluating any action. Exit 0 prints one JSON line: "
+        "kind, pack_id and definition_digest (SHA-256 over the canonical definition, the digest a manifest's "
+        "PackRef.digest cites). Exit 2 prints nothing on stdout and one line on stderr: 'capsule-engine packs "
+        "validate: pack refused: <reason code>: <message>', or 'capsule-engine packs validate: pack could not be "
+        "read: ...'. An admission pack is validated by the Go command, capsule-engine admission validate.",
+    )
+    p_validate.add_argument(
+        "--pack", required=True, help="path to a live pack directory (the folder that holds pack-source.yaml)"
+    )
+    p_validate.set_defaults(func=_cmd_packs_validate)
 
     p_pre = packs_sub.add_parser(
         "preflight",

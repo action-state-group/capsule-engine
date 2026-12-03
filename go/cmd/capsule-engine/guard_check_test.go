@@ -216,3 +216,82 @@ func TestGuardCheckRoles(t *testing.T) {
 		t.Fatalf("received_cards changed the result (exit %d, stderr %q):\n%s", code, stderr, out)
 	}
 }
+
+// TestGuardCheckDispositionsAgreeWithTheVerdict reads every input in the emit
+// directory as the result capsulectl seals it: external-check-result/v0 says
+// the verdict is the strictest of the findings' dispositions
+// (capsule-engine#347). So an escalation has no deny finding and each of its
+// failing findings asks; a deny finding means the verdict is deny; an allow
+// has none; every failing finding has one; a passing one never does.
+func TestGuardCheckDispositionsAgreeWithTheVerdict(t *testing.T) {
+	inputs, err := filepath.Glob(filepath.Join(emitDir, "*.json"))
+	if err != nil || len(inputs) == 0 {
+		t.Fatalf("no inputs: %v", err)
+	}
+	checked := 0
+	for _, in := range inputs {
+		raw, err := os.ReadFile(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, out, _ := runGuardCheck(t, raw)
+		if code != 0 {
+			continue // a refused input prints no result
+		}
+		checked++
+		var res externalResult
+		if err := json.Unmarshal([]byte(out), &res); err != nil {
+			t.Fatal(err)
+		}
+		name := filepath.Base(in)
+		deny := false
+		for _, f := range res.Findings {
+			switch {
+			case f.Verdict == "fail" && f.Disposition == "":
+				t.Errorf("%s %s: a failing finding with no disposition", name, f.ID)
+			case f.Verdict == "pass" && f.Disposition != "":
+				t.Errorf("%s %s: a passing finding with disposition %s", name, f.ID, f.Disposition)
+			case res.Verdict == "escalate" && f.Verdict == "fail" && f.Disposition != "ask":
+				t.Errorf("%s %s: a failing finding on an escalation is %q", name, f.ID, f.Disposition)
+			case res.Verdict == "allow" && f.Disposition != "":
+				t.Errorf("%s %s: an allow with disposition %s", name, f.ID, f.Disposition)
+			}
+			deny = deny || f.Disposition == "deny"
+		}
+		if deny && res.Verdict != "deny" {
+			t.Errorf("%s: a deny finding on verdict %s", name, res.Verdict)
+		}
+	}
+	if checked < 10 {
+		t.Fatalf("only %d inputs printed a result", checked)
+	}
+}
+
+// TestGuardCheckSplitCapsDispositions: each caps limit carries its own. Over
+// the per-purchase limit on a history too short for the window, the
+// per-purchase finding asks and the unevaluated window finding, which decided
+// nothing, carries none.
+func TestGuardCheckSplitCapsDispositions(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(emitDir, "pay-history-incomplete.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	limits := writeLimits(t, `{"format":"policy-profile/v0","packs":[{"pack":"asg/everyday","parameters":{"caps":{"per_action_minor":{"money.purchase":1}}}}]}`)
+	code, out, stderr := runGuardCheck(t, raw, "--limits", limits)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	var res externalResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]string{}
+	for _, f := range res.Findings {
+		if strings.HasPrefix(f.ID, "r05-spending-limits#") {
+			got[f.ID] = [2]string{f.Verdict, f.Disposition}
+		}
+	}
+	if got["r05-spending-limits#per_purchase"] != [2]string{"fail", "ask"} || got["r05-spending-limits#7d"] != [2]string{"not_evaluable", ""} {
+		t.Errorf("caps findings %v, want per_purchase fail ask and 7d not_evaluable with none (verdict %s)", got, res.Verdict)
+	}
+}
