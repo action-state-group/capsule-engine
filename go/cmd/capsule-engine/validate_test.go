@@ -174,6 +174,8 @@ func TestValidatePinned(t *testing.T) {
 		"no pack":          {"--pack-id", doc.PackID, "--digest", digest, "--pack", ""},
 		"an input flag":    {"--input", "x.json"},
 		"an extra operand": {"extra"},
+		"both pins empty":  {"--pack-id=", "--digest="},
+		"an empty digest":  {"--pack-id", doc.PackID, "--digest", ""},
 	} {
 		code, out, stderr := runValidate(t, append([]string{"--pack", path}, args...)...)
 		requireRefused(t, name, code, out, stderr, "capsule-engine:")

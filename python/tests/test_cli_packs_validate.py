@@ -47,12 +47,15 @@ def test_a_pack_the_loader_accepts_prints_its_id_and_digest(capsys, pack):
     assert json.loads(out) == {"kind": "live", "pack_id": loaded.pack_id, "definition_digest": loaded.definition_digest()}
 
 
-def test_the_digest_is_the_one_the_go_packs_pin(capsys):
-    # go/packs/everyday-0.3.10 is generated from the catalog's everyday pack.
-    provenance = json.loads((REPO / "go" / "packs" / "everyday-0.3.10" / "PROVENANCE.json").read_text())
-    assert provenance["source"] == "python/capsule_engine/packs/catalog/everyday"
-    _, out, _ = _run(capsys, CATALOG / "everyday")
+@pytest.mark.parametrize("name", ["everyday", "seller", "inference"])
+def test_the_digest_is_the_one_the_go_packs_pin(capsys, name):
+    # scripts/generate_go_packs.py writes each served catalog pack to
+    # go/packs/<name>-<version>, its digest in PROVENANCE.json.
+    _, out, _ = _run(capsys, CATALOG / name)
     doc = json.loads(out)
+    version = doc["pack_id"].rsplit("/", 1)[1]
+    provenance = json.loads((REPO / "go" / "packs" / f"{name}-{version}" / "PROVENANCE.json").read_text())
+    assert provenance["source"] == f"python/capsule_engine/packs/catalog/{name}"
     assert (doc["pack_id"], doc["definition_digest"]) == (provenance["pack_id"], provenance["engine_definition_digest"])
 
 
@@ -79,8 +82,11 @@ def _edit(pack: Path, old: str, new: str) -> None:
         # Both raised TypeError in the loader before capsule-engine#348.
         ("obligations:\n  - id: no-duplicate-dispatch", "obligations: 1\nunused:\n  - id: no-duplicate-dispatch", "malformed_pack"),
         ("    check: dedupe\n\naction_semantics", "    check: dedupe\n    requirement_tier: []\n\naction_semantics", "invalid_tier"),
+        # A wrong type the loader does not check by name: refused, not a traceback.
+        ("holds_integration: stubbed", "holds_integration: []", "malformed_pack: TypeError"),
+        ("    check: dedupe\n\naction_semantics", "    check: dedupe\n    mode: [a]\n\naction_semantics", "malformed_pack: TypeError"),
     ],
-    ids=["pack-id", "disposition", "version", "scope", "obligations-not-a-list", "tier-not-a-string"],
+    ids=["pack-id", "disposition", "version", "scope", "obligations-not-a-list", "tier-not-a-string", "holds-a-list", "mode-a-list"],
 )
 def test_a_refused_pack_exits_2_with_the_reason_code(tmp_path, capsys, old, new, reason):
     pack = _copy(tmp_path)
@@ -104,11 +110,17 @@ def test_a_refusal_with_line_breaks_is_one_line(tmp_path, capsys):
     assert "; " in err
 
 
-def test_a_control_character_from_the_file_is_escaped(tmp_path, capsys):
+def test_a_control_character_in_a_refusal_is_escaped(tmp_path, capsys):
+    # The pack_not_found message carries the path as given, not its repr.
+    err = _refused(capsys, tmp_path / "a\u2028b\x07c\x85d", "pack refused: pack_not_found: ")
+    assert "a\\u2028b\\u0007c\\u0085d" in err
+
+
+def test_a_digest_the_canonical_form_cannot_hold_is_refused(tmp_path, capsys):
     pack = _copy(tmp_path)
-    _edit(pack, "pack_id: asg/live-sample/0.1.0", 'pack_id: "asg/live\\u2028sample\\x07/0.1.0"')
-    err = _refused(capsys, pack, "pack refused: invalid_pack_id_namespace: ")
-    assert " " not in err and "\x07" not in err
+    _edit(pack, "holds_integration: stubbed", "holds_integration: stubbed\n\nscope_census:\n  document_digest: sha256:00\n"
+          "  n: 1\n  m: 9007199254740992\n  review_by: '2027-01-01'")
+    _refused(capsys, pack, "pack refused: unsafe_integer_in_pack_digest: ")
 
 
 def test_an_unreadable_source_exits_2(tmp_path, capsys):

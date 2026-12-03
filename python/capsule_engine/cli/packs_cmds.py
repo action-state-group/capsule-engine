@@ -25,6 +25,7 @@ from pathlib import Path
 
 from ..packs import PackDefinitionError, load_pack_dir
 from ..packs import measurability_report as pack_measurability_report
+from ..packs.errors import MALFORMED_PACK
 
 __all__ = ["add_parser"]
 
@@ -228,8 +229,9 @@ def _cmd_packs_validate(args: argparse.Namespace) -> int:
     Exit 0 prints one JSON line, ``{"kind": "live", "pack_id": ...,
     "definition_digest": ...}``; exit 2 prints nothing on stdout and one line
     on stderr, ``capsule-engine packs validate: pack refused: <reason code>:
-    <message>`` (reason codes: ``packs/errors.py``), or ``pack could not be
-    read: ...`` when a file cannot be read. Compiling a pack source into an
+    <message>`` (reason codes: ``packs/errors.py``; ``malformed_pack`` also
+    for a member of a type the loader does not check by name), or ``pack
+    could not be read: ...`` when a file cannot be read. Compiling a pack source into an
     Evidence Contract, and checks only a source allows, are evidencebook-skills'
     pack_compile.py."""
 
@@ -239,11 +241,21 @@ def _cmd_packs_validate(args: argparse.Namespace) -> int:
 
     try:
         pack = load_pack_dir(Path(args.pack))
+        # The digest is part of loading: a value the loader reads but the
+        # canonical form cannot hold (an integer past 2^53-1, a float) is
+        # refused here, as PackDefinitionError.
+        digest = pack.definition_digest()
     except PackDefinitionError as exc:
         return unusable(f"pack refused: {exc}")
     except (OSError, UnicodeDecodeError) as exc:
         return unusable(f"pack could not be read: {exc}")
-    print(json.dumps({"kind": "live", "pack_id": pack.pack_id, "definition_digest": pack.definition_digest()}))
+    except (TypeError, ValueError, AttributeError, KeyError) as exc:
+        # A member of the wrong type that the loader does not check by name
+        # (a list where it reads a string) surfaces as one of these. It is
+        # still a pack the engine cannot load, so it is refused the same way,
+        # under the loader's code for a malformed pack.
+        return unusable(f"pack refused: {MALFORMED_PACK}: {type(exc).__name__}: {exc}")
+    print(json.dumps({"kind": "live", "pack_id": pack.pack_id, "definition_digest": digest}))
     return 0
 
 

@@ -60,19 +60,6 @@ on stdout and one line on stderr. The decision is about one counterparty and is 
 command prints it to the caller's stdout and exports nothing. `cmd/capsule-engine` tests it over
 every shared vector.
 
-`capsule-engine admission validate --pack pack-definition.json [--pack-id ID --digest SHA256]`
-loads the pack exactly as `admission evaluate` does (`admission.Load`, or `admission.LoadPinned`
-with the pin) and decides nothing. Exit 0 prints one JSON line, `{"kind": "admission", "pack_id":
-..., "definition_digest": ...}` (the SHA-256 of the pack's bytes); exit 2 prints nothing on stdout
-and the loader's refusal as one line on stderr, so a pack author or tool learns whether the
-evaluator accepts a pack without a copy of the loader. Its tests run the loader's whole refusal
-corpus (`conformance-vectors/admission/v0/refusals.json`) through it. It reads only the compiled
-pack: compiling a `pack-source.yaml` stays with evidencebook-skills' `pack_compile.py`. A live
-(guard) pack is validated by the Python package's command of the same name, `capsule-engine packs
-validate --pack DIR` (pip `capsule-engine`), because the live loader is Python's. On every command
-here a refusal is one line: line breaks in an error read `; `, and other control characters are
-escaped.
-
 With `--admit FILE`, stdout also holds `admit`, the decision as the body of an x-deal-v1 `admit`
 record for the caller to seal in its own journal (evidencebook `dealprofile/x-deal-v1/PROFILE.md`,
 `admit`; capsule-engine#303), and `admits_deal`. The file holds what only the caller has:
@@ -84,6 +71,19 @@ without a tier (a NO), which is not sealed. `admits_deal` says whether an agreem
 admit: true for GO and for LIMIT at a tier that holds the deal's band, false otherwise. The library
 call is `Decision.Admit(AdmitRefs)` (Rust `Decision::admit`), decided the same in both languages over
 `conformance-vectors/admission/v0/admit.json`.
+
+`capsule-engine admission validate --pack pack-definition.json [--pack-id ID --digest SHA256]`
+loads the pack exactly as `admission evaluate` does (`admission.Load`, or `admission.LoadPinned`
+with the pin) and decides nothing. A `--pack-id` or `--digest` given empty is refused, on both commands. Exit 0 prints one JSON line, `{"kind": "admission", "pack_id":
+..., "definition_digest": ...}` (the SHA-256 of the pack's bytes); exit 2 prints nothing on stdout
+and the loader's refusal as one line on stderr, so a pack author or tool learns whether the
+evaluator accepts a pack without a copy of the loader. Its tests run the loader's whole refusal
+corpus (`conformance-vectors/admission/v0/refusals.json`) through it. It reads only the compiled
+pack: compiling a `pack-source.yaml` stays with evidencebook-skills' `pack_compile.py`. A live
+(guard) pack is validated by the Python package's command of the same name, `capsule-engine packs
+validate --pack DIR` (pip `capsule-engine`), because the live loader is Python's. On every command
+here a refusal is one line: line breaks in an error read `; `, and other control characters are
+escaped.
 
 ## A rules checker for a deal profile
 

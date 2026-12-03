@@ -202,3 +202,28 @@ func reportGoldenFile(t *testing.T) map[string]struct {
 	}
 	return out
 }
+
+// action_class_gate is one failure: when two of its selectors fail and only
+// one is in the ASK gate set, the gate refuses, so a rule on the asking
+// selector refuses too. A deny decision never reads as ask alone.
+func TestAGateWithAnyRefusingSelectorRefusesEveryRule(t *testing.T) {
+	e := engineFor(t, pack.LoadEveryday0310)
+	gate := Constraint{ID: "action_class_gate", Result: Fail,
+		gate: &gateMatch{matched: []string{"asks", "refuses"}, onMatch: map[string]string{"asks": "fail", "refuses": "fail"}}}
+	d := Decision{approver: true}
+
+	e.askGate = map[string]bool{"asks": true}
+	if got := e.failDisposition(gate, d); got != DispositionDeny {
+		t.Errorf("one failed selector outside the ASK set: %q, want deny", got)
+	}
+	if decide([]Constraint{gate}, true, e.gateFailuresAsk([]Constraint{gate}), nil) != Deny {
+		t.Error("decide: want deny")
+	}
+	e.askGate = map[string]bool{"asks": true, "refuses": true}
+	if got := e.failDisposition(gate, d); got != DispositionAsk {
+		t.Errorf("every failed selector in the ASK set: %q, want ask", got)
+	}
+	if got := e.failDisposition(gate, Decision{}); got != DispositionDeny {
+		t.Errorf("no approver: %q, want deny", got)
+	}
+}

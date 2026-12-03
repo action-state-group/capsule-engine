@@ -220,7 +220,7 @@ func (e *Engine) Report(a Action, d Decision) CheckReport {
 	// measured[i] is the constraint and selector behind r.Rules[i], for the
 	// dispositions set once the decision is labelled; nil for a row no
 	// check measured.
-	var measured []*ruleSource
+	var measured []*Constraint
 	for _, rule := range e.pack.Rules {
 		if rule.Check == "" {
 			r.Rules = append(r.Rules, RuleResult{Rule: rule.ID, Check: "", Verdict: VerdictNotEvaluable,
@@ -246,19 +246,19 @@ func (e *Engine) Report(a Action, d Decision) CheckReport {
 		}
 		blocked = blocked || blocks
 		r.Rules = append(r.Rules, res)
-		measured = append(measured, &ruleSource{c: c, selector: rule.Selector})
+		measured = append(measured, &c)
 	}
 	if c, ok := d.Constraint("verify_before_dispatch"); ok && !e.citesReference() {
 		res, blocks := e.ruleResult(referenceRule, a, c)
 		blocked = blocked || blocks
 		r.Rules = append(r.Rules, res)
-		measured = append(measured, &ruleSource{c: c})
+		measured = append(measured, &c)
 	}
 	if c, ok := d.Constraint("required_fields"); ok {
 		res, blocks := e.ruleResult(semanticsRule, a, c)
 		blocked = blocked || blocks
 		r.Rules = append(r.Rules, res)
-		measured = append(measured, &ruleSource{c: c})
+		measured = append(measured, &c)
 	}
 	r.Inputs = inputs(a, d)
 	if r.Decision == Allow && blocked {
@@ -308,13 +308,6 @@ func (e *Engine) Report(a Action, d Decision) CheckReport {
 	return r
 }
 
-// ruleSource is the constraint a report row was read from, and the rule's
-// selector when it has one.
-type ruleSource struct {
-	c        Constraint
-	selector string
-}
-
 // setDispositions sets each row's Disposition once r is labelled. A failing
 // row carries what its failure does on its own (failDisposition). A row that
 // did not pass and did not fail carries one only where its check decided the
@@ -325,7 +318,7 @@ type ruleSource struct {
 // and deny when it is refused, and none when the label is neither (a record
 // in no deal, whose refusal the deal_id_conflict row and the verdict carry).
 // Any other row carries none. A caps row's limits each carry their own.
-func (e *Engine) setDispositions(r *CheckReport, d Decision, measured []*ruleSource) {
+func (e *Engine) setDispositions(r *CheckReport, d Decision, measured []*Constraint) {
 	held := ""
 	switch {
 	case r.Decision == Escalate:
@@ -333,18 +326,18 @@ func (e *Engine) setDispositions(r *CheckReport, d Decision, measured []*ruleSou
 	case r.Refused:
 		held = DispositionDeny
 	}
-	of := func(verdict string, src *ruleSource) string {
+	of := func(verdict string, c *Constraint) string {
 		switch {
 		case verdict == VerdictFail:
-			return e.failDisposition(src.c, src.selector, d)
+			return e.failDisposition(*c, d)
 		case verdict == VerdictPass || verdict == VerdictUnchecked:
 			return ""
-		case slices.Contains(d.notEvaluated, src.c.ID):
+		case slices.Contains(d.notEvaluated, c.ID):
 			// A check that fails closed refused the action whatever its row
 			// reads: not_evaluable, or not_applicable naming the field the
 			// deal does not state (single_commitment with no history).
 			return DispositionDeny
-		case verdict == VerdictNotEvaluable && slices.Contains(d.askedUnevaluated, src.c.ID):
+		case verdict == VerdictNotEvaluable && slices.Contains(d.askedUnevaluated, c.ID):
 			return held
 		}
 		return ""
@@ -361,22 +354,23 @@ func (e *Engine) setDispositions(r *CheckReport, d Decision, measured []*ruleSou
 	}
 }
 
-// failDisposition is what a failure of c does on its own, for a rule with
-// selector (empty when it has none), as decide treats it: it asks when the
-// action's class has an approver and the failure is escalatable; any other
-// failure refuses. An action_class_gate rule's failure asks when its own
-// selector matched, fails on a match and is in the ASK gate set; a gate that
-// failed closed matched no selector, so every rule on it refuses.
-func (e *Engine) failDisposition(c Constraint, selector string, d Decision) string {
+// failDisposition is what a failure of c does on its own, as decide treats
+// it: it asks when the action's class has an approver and the failure is
+// escalatable; any other failure refuses. action_class_gate is one failure
+// however many of its selectors matched: it asks only when every selector it
+// failed on is in the ASK gate set (gateFailuresAsk), so each of its rules
+// that failed asks then and refuses otherwise. A rule whose own selector asks
+// still refuses when another failed selector on the same gate does not, since
+// the gate refuses the action. A gate that failed closed matched no selector,
+// so every rule on it refuses.
+func (e *Engine) failDisposition(c Constraint, d Decision) string {
 	asks := false
 	switch {
 	case !d.approver:
 	case c.ID != "action_class_gate":
 		asks = failureAsks(c, d.askChecks)
-	case selector == "":
-		asks = e.gateFailuresAsk([]Constraint{c})
 	default:
-		asks = c.gate != nil && slices.Contains(c.gate.matched, selector) && c.gate.onMatch[selector] == "fail" && e.askGate[selector]
+		asks = e.gateFailuresAsk([]Constraint{c})
 	}
 	if asks {
 		return DispositionAsk

@@ -111,6 +111,17 @@ func dispatch(args []string, stdin io.Reader, stdout io.Writer) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %s", fs.Arg(0))
 	}
+	// A pin flag given with an empty value is refused, not read as no pin:
+	// a caller whose pin expands to "" must not see an unpinned load pass.
+	var emptyPin error
+	fs.Visit(func(f *flag.Flag) {
+		if (f.Name == "pack-id" || f.Name == "digest") && f.Value.String() == "" && emptyPin == nil {
+			emptyPin = fmt.Errorf("--%s is empty", f.Name)
+		}
+	})
+	if emptyPin != nil {
+		return emptyPin
+	}
 	p, err := loadPack(*packPath, *packID, *digest)
 	if err != nil {
 		return err
