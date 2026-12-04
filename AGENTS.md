@@ -52,9 +52,11 @@ The target is that the Go guard is the reference and the Python port passes the 
 writes, and that every pack has one home, evidencebook-skills, with this engine embedding the
 compiled packs by digest. Today's flow still differs on both, as of 2026-12-04, and this section
 describes today's flow until each move lands: Python writes the expected vectors
-(`scripts/conformance_vectors.py:8-9`; moving to Go is capsule-engine#351), and the served packs
+(`scripts/conformance_vectors.py:8-9`; moving to Go is
+[capsule-engine#351](https://github.com/action-state-group/capsule-engine/issues/351)), and the served packs
 are authored in this repository's catalog, from which `scripts/generate_go_packs.py:2-17` writes
-`go/packs/` (moving to evidencebook-skills is capsule-engine#352).
+`go/packs/` (moving to evidencebook-skills is
+[capsule-engine#352](https://github.com/action-state-group/capsule-engine/issues/352)).
 
 `go/` is the Go implementation of this repo's guard, and today the Python package writes the
 expected decisions. A wicket or fold change lands in one PR with both implementations. CI (`conformance`) checks the
