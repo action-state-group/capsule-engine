@@ -295,3 +295,18 @@ func TestGuardCheckSplitCapsDispositions(t *testing.T) {
 		t.Errorf("caps findings %v, want per_purchase fail ask and 7d not_evaluable with none (verdict %s)", got, res.Verdict)
 	}
 }
+
+// TestShortReasonAnotherDeal: dedupe's reason for a repeat in another deal
+// reads in Sherlock2's words (capsule-engine#355), and only that whole reason
+// does: a reason that quotes it, as recipient_role's quotes the role the
+// action gave, keeps its own first clause.
+func TestShortReasonAnotherDeal(t *testing.T) {
+	const full = "the same act was taken in another deal inside the window: confirm it is not a duplicate"
+	if got, want := shortReason(full), "the act matches one already taken in another deal recently"; got != want {
+		t.Fatalf("shortReason(%q) = %q, want %q", full, got, want)
+	}
+	quoted := "recipient_role '" + full + "' is not a role this rule knows; personal data passes only to 'merchant'"
+	if got, want := shortReason(quoted), "recipient_role '"+full[:strings.Index(full, ": ")]; got != want {
+		t.Fatalf("shortReason(quoted) = %q, want %q", got, want)
+	}
+}

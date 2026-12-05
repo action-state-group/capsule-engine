@@ -441,22 +441,31 @@ func windowWords(d string) string {
 
 // shortReasons map the engine's reasons (which name fields, versions and
 // totals) to one clause a person reads on the deal card, with no figure in
-// it. The first match wins.
-var shortReasons = []struct{ contains, short string }{
-	{"the history supplied is incomplete", "the history of earlier purchases supplied is incomplete"},
-	{"the history supplied reaches back", "the history of earlier purchases supplied is shorter than the window"},
-	{"carry no recorded decision", "an earlier act has no recorded decision, so the total cannot count it"},
-	{"classed under another taxonomy version", "an earlier purchase was classed under another taxonomy version"},
-	{"has an action_class and no taxonomy_version", "the record has an action class and no taxonomy version"},
-	{"declares no action_class", "the action declares no action class"},
-	{"ref mismatch: the supplied task-authority record", "the deal states no task_authority_record matching its task_authority_ref"},
-	{"is not in the action-class table", "the action's class is not in the action-class table"},
-	{"the offer's expiry could not be established", "the age of the proposal could not be established"},
-	{"deal_id_conflict", "deal_id_conflict: the record names two different deals"},
-	{"no commercial-bounds opening was supplied", "the floor in force could not be read"},
-	{"does not open the bounds_commitment", "the floor's opening does not match the floor the task authority seals"},
-	{"the bounds_commitment the task authority seals is not", "the floor the task authority seals is malformed"},
-	{"below the committed floor", "the amount is below the floor"},
+// it. The first match wins. An entry with whole set matches only a reason
+// that is exactly its text, never one that quotes it, such as a
+// recipient_role reason that repeats the role the action gave.
+var shortReasons = []struct {
+	contains, short string
+	whole           bool
+}{
+	{"the history supplied is incomplete", "the history of earlier purchases supplied is incomplete", false},
+	{"the history supplied reaches back", "the history of earlier purchases supplied is shorter than the window", false},
+	{"carry no recorded decision", "an earlier act has no recorded decision, so the total cannot count it", false},
+	{"classed under another taxonomy version", "an earlier purchase was classed under another taxonomy version", false},
+	{"has an action_class and no taxonomy_version", "the record has an action class and no taxonomy version", false},
+	{"declares no action_class", "the action declares no action class", false},
+	{"ref mismatch: the supplied task-authority record", "the deal states no task_authority_record matching its task_authority_ref", false},
+	{"is not in the action-class table", "the action's class is not in the action-class table", false},
+	{"the offer's expiry could not be established", "the age of the proposal could not be established", false},
+	{"deal_id_conflict", "deal_id_conflict: the record names two different deals", false},
+	{"no commercial-bounds opening was supplied", "the floor in force could not be read", false},
+	{"does not open the bounds_commitment", "the floor's opening does not match the floor the task authority seals", false},
+	{"the bounds_commitment the task authority seals is not", "the floor the task authority seals is malformed", false},
+	{"below the committed floor", "the amount is below the floor", false},
+	// dedupe's repeat in another deal (go/guard/checks.go anotherDealReason),
+	// in Sherlock2's words (capsule-engine#355): the check matches an
+	// equivalence key over any recorded act, not only a payment.
+	{"the same act was taken in another deal inside the window: confirm it is not a duplicate", "the act matches one already taken in another deal recently", true},
 }
 
 // statesNo is whether a not_applicable rule's reason names a field the deal
@@ -498,7 +507,7 @@ func shortReason(reason string) string {
 		return reason
 	}
 	for _, r := range shortReasons {
-		if strings.Contains(reason, r.contains) {
+		if r.whole && reason == r.contains || !r.whole && strings.Contains(reason, r.contains) {
 			return r.short
 		}
 	}
