@@ -88,15 +88,15 @@ func Check(input []byte, packID string, limits []byte, unchecked []string) (Resu
 	return res, err
 }
 
-// CheckRules is Check, from the same one evaluation, that also returns the
-// engine's own row for each rule: for a caller that needs a verdict per rule,
-// which the Result's findings do not carry for a rule with limits of its own
-// (caps). The arguments, the Result and the refusals are Check's. On any error
-// the Result is zero and the rows are nil.
+// CheckRules runs Check's one evaluation and also returns the engine's own row
+// for each rule: for a caller that needs a verdict per rule, which the Result's
+// findings do not carry for a rule with limits of its own (caps). The
+// arguments, the Result and the refusals are Check's. On any error the Result
+// is zero and the rows are nil.
 //
 // The rows are guard.CheckReport's Rules: every rule of the pack once, in pack
 // order, named by its rule id, with Verdict guard.VerdictPass, VerdictFail,
-// VerdictNotEvaluable or VerdictNotApplicable. Rows that are no rule of the
+// VerdictNotEvaluable or VerdictNotApplicable. Rows that are not rules of the
 // pack can follow (the engine's reference check, the pack's action semantics,
 // a deal id conflict): a caller that wants the pack's rules selects them by the
 // pack's rule ids.
