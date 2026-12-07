@@ -165,9 +165,9 @@ Never an overall pass/fail, never "coverage". `capsule-engine packs preflight --
 Go implementation of the guard for the everyday, seller and inference packs. The Python
 guard above is the reference, and CI decides the shared vectors in
 `conformance-vectors/guard/v0` with both: the Go side in
-`.github/workflows/conformance.yml` and the Python side in
-`.github/workflows/slow-suites.yml`, each on pushes to `main` and on pull requests that
-touch its inputs; the Python side also runs nightly and on manual runs. See
+`.github/workflows/conformance.yml`, on every push to `main` and on pull requests that
+touch its inputs, and the Python side in `.github/workflows/slow-suites.yml`, on pushes
+to `main` and pull requests that touch its inputs, nightly, and on manual runs. See
 [go/README.md](go/README.md).
 
 ### The admission evaluator (`go/admission`, `rust/`)
