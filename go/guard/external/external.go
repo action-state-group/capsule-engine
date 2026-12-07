@@ -80,9 +80,9 @@ type Finding struct {
 // The input is validated against external-check-input/v0 before it is read and
 // the result against external-check-result/v0 before it is returned. On any
 // error the Result is zero. A refusal names the step that refused and no value
-// of the input or the limits; a schema failure also names where it failed, and
-// that path can hold member names the input chose, so escape it before logging
-// it on one line, as guard check does.
+// of the input or the limits. A schema failure also names where it failed, and
+// that path can hold member names the input chose: redact it before logging or
+// forwarding it. (guard check escapes it to one line, which redacts nothing.)
 func Check(input []byte, packID string, limits []byte, unchecked []string) (Result, error) {
 	if err := validateAgainst("external-check-input-v0.schema.json", input); err != nil {
 		return Result{}, err

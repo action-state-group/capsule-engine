@@ -1,4 +1,4 @@
-//go:build unix
+//go:build darwin || linux
 
 package main
 
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // A refused input is refused without the limits path being opened: opening a
@@ -16,8 +17,21 @@ func TestGuardCheckRefusesBeforeOpeningLimits(t *testing.T) {
 	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
 		t.Skipf("no named pipes here: %v", err)
 	}
-	code, out, stderr := runGuardCheck(t, []byte(`{"x":1}`), "--limits", pipe)
-	if code != 2 || out != "" || !strings.Contains(stderr, "does not validate") {
-		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, stderr)
+	type ran struct {
+		code        int
+		out, stderr string
+	}
+	done := make(chan ran, 1)
+	go func() {
+		code, out, stderr := runGuardCheck(t, []byte(`{"x":1}`), "--limits", pipe)
+		done <- ran{code, out, stderr}
+	}()
+	select {
+	case r := <-done:
+		if r.code != 2 || r.out != "" || !strings.Contains(r.stderr, "does not validate") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.out, r.stderr)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("guard check opened the limits pipe before refusing the input")
 	}
 }
