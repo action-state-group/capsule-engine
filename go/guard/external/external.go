@@ -84,36 +84,96 @@ type Finding struct {
 // that path can hold member names the input chose: redact it before logging or
 // forwarding it. (guard check escapes it to one line, which redacts nothing.)
 func Check(input []byte, packID string, limits []byte, unchecked []string) (Result, error) {
+	res, _, err := evaluate(input, packID, limits, unchecked)
+	return res, err
+}
+
+// CheckRules is Check, from the same one evaluation, that also returns the
+// engine's own row for each rule: for a caller that needs a verdict per rule,
+// which the Result's findings do not carry for a rule with limits of its own
+// (caps). The arguments, the Result and the refusals are Check's. On any error
+// the Result is zero and the rows are nil.
+//
+// The rows are guard.CheckReport's Rules: every rule of the pack once, in pack
+// order, named by its rule id, with Verdict guard.VerdictPass, VerdictFail,
+// VerdictNotEvaluable or VerdictNotApplicable. Rows that are no rule of the
+// pack can follow (the engine's reference check, the pack's action semantics,
+// a deal id conflict): a caller that wants the pack's rules selects them by the
+// pack's rule ids.
+//
+// A caps row's Parts are its per-limit results, one for each limit the pack
+// sets for the action; a part's Verdict can also be guard.VerdictUnchecked. A
+// caps row with Parts reads fail if any checked limit fails; otherwise
+// not_evaluable if a checked limit could not be evaluated, or if no limit was
+// checked; otherwise pass. A limit left unchecked plays no other part. A caps
+// row can carry no Parts (an action outside caps, one with no amount, a record
+// at another action taxonomy): its Verdict and Reason are then all it says.
+// "No limit was checked" is the one case that differs from the engine's report,
+// which reads pass there. It changes the row only: the Result, whose Verdict is
+// the decision, is Check's.
+//
+// The rows hold more than the Result: the engine's full reasons, the values the
+// checks read, and for caps the key the window is summed under and the total
+// before this action. They are for the owner's own process, not for another
+// party.
+func CheckRules(input []byte, packID string, limits []byte, unchecked []string) (Result, []guard.RuleResult, error) {
+	res, rep, err := evaluate(input, packID, limits, unchecked)
+	if err != nil {
+		return Result{}, nil, err
+	}
+	for i := range rep.Rules {
+		rep.Rules[i] = nothingCompared(rep.Rules[i])
+	}
+	return res, rep.Rules, nil
+}
+
+// noLimitChecked is the reason of a caps row none of whose limits was checked.
+const noLimitChecked = "no limit was checked: each was left unchecked"
+
+// nothingCompared is rule, as not_evaluable when it has limits of its own and
+// every one was left unchecked.
+func nothingCompared(rule guard.RuleResult) guard.RuleResult {
+	checked := func(p guard.RulePart) bool { return p.Verdict != guard.VerdictUnchecked }
+	if len(rule.Parts) > 0 && !slices.ContainsFunc(rule.Parts, checked) {
+		rule.Verdict, rule.Reason = guard.VerdictNotEvaluable, noLimitChecked
+	}
+	return rule
+}
+
+// evaluate is the one evaluation behind Check and CheckRules: the Result and
+// the report it was made from. On any error both are zero.
+func evaluate(input []byte, packID string, limits []byte, unchecked []string) (Result, guard.CheckReport, error) {
+	fail := func(err error) (Result, guard.CheckReport, error) { return Result{}, guard.CheckReport{}, err }
 	if err := validateAgainst("external-check-input-v0.schema.json", input); err != nil {
-		return Result{}, err
+		return fail(err)
 	}
 	pin, err := rulesPinOf(input)
 	if err != nil {
-		return Result{}, err
+		return fail(err)
 	}
 	// The guard's decode and check errors name digests and ids from the
 	// input, and one can carry a line break: none is passed on. The refusal
 	// says only which step refused.
 	a, h, err := guard.DecodeCheckInput(input)
 	if err != nil {
-		return Result{}, errors.New("the record or its history cannot be decoded: a record's body is not the one its capsule seals, or a member is unreadable")
+		return fail(errors.New("the record or its history cannot be decoded: a record's body is not the one its capsule seals, or a member is unreadable"))
 	}
 	p, err := packFor(packID, a, pin)
 	if err != nil {
-		return Result{}, err
+		return fail(err)
 	}
 	e, err := guard.NewEngine(p)
 	if err != nil {
-		return Result{}, err
+		return fail(err)
 	}
 	if limits != nil {
 		if e, err = withPersonLimits(e, limits); err != nil {
-			return Result{}, err
+			return fail(err)
 		}
 	}
 	if len(unchecked) > 0 {
 		if e, err = withUncheckedCaps(e, unchecked); err != nil {
-			return Result{}, err
+			return fail(err)
 		}
 	}
 	// No path here is given an approval record: capsulectl seals none for a
@@ -125,7 +185,7 @@ func Check(input []byte, packID string, limits []byte, unchecked []string) (Resu
 	} else {
 		d, err := e.CheckWithHistory(a, h)
 		if err != nil {
-			return Result{}, errors.New("the record cannot be checked against the pack")
+			return fail(errors.New("the record cannot be checked against the pack"))
 		}
 		rep = e.Report(a, d)
 	}
@@ -137,12 +197,12 @@ func Check(input []byte, packID string, limits []byte, unchecked []string) (Resu
 	}
 	out, err := json.Marshal(res)
 	if err != nil {
-		return Result{}, err
+		return fail(err)
 	}
 	if err := validateAgainst("external-check-result-v0.schema.json", out); err != nil {
-		return Result{}, fmt.Errorf("the result this checker built does not validate (a defect, not an input fault): %w", err)
+		return fail(fmt.Errorf("the result this checker built does not validate (a defect, not an input fault): %w", err))
 	}
-	return res, nil
+	return res, rep, nil
 }
 
 // withPersonLimits lays the profile raw over e. Its refusals name the step and
