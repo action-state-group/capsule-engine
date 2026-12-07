@@ -69,13 +69,15 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 		return fmt.Errorf("read stdin: %w", err)
 	}
 	var limits []byte
-	var limitsErr error
 	if *limitsFile != "" {
-		if limits, limitsErr = os.ReadFile(*limitsFile); limitsErr != nil {
-			// An unreadable file is reported where the profile is applied,
-			// after the input's and the pack's refusals: an empty profile is
-			// refused at exactly that step.
-			limits = []byte{}
+		// The file is opened only once the input and the pack are accepted. An
+		// empty profile is refused at exactly that step, so any other refusal
+		// of one comes first.
+		if _, err := external.Check(raw, *packID, []byte{}, nil); !errors.Is(err, external.ErrLimitsProfile) {
+			return err
+		}
+		if limits, err = os.ReadFile(*limitsFile); err != nil {
+			return errors.New("the limits file cannot be read")
 		}
 	}
 	var periods []string
@@ -83,9 +85,6 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 		periods = strings.Split(*unchecked, ",")
 	}
 	res, err := external.Check(raw, *packID, limits, periods)
-	if limitsErr != nil && errors.Is(err, external.ErrLimitsProfile) {
-		return errors.New("the limits file cannot be read")
-	}
 	if err != nil {
 		return err
 	}
