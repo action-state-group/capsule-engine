@@ -428,12 +428,10 @@ code implements, and a pack citing anything else is refused. That stays. CI (`pa
 
 One new workflow, `conformance.yml`, runs on every push to main and on every pull request that
 touches `python/`, `go/`, `rust/`, `conformance-vectors/`, `scripts/` or the workflow. The Python
-half of `vectors` takes about 5.5 minutes, so it moved to `slow-suites.yml`, which runs nightly,
-on manual runs, and on a push to main that touches its inputs (asg-agent-team-ethan#409). A pull
-request runs only the Go side, against the vectors as committed. So a Python-only pull request
-that makes Python diverge from Go passes its pull request checks: the divergence shows on main or
-in the nightly run, which opens a `ci-red` issue. `scripts/check.sh` runs the Python side before a
-push to catch it earlier.
+half of `vectors` takes about 3 minutes and is its own job in `slow-suites.yml`, which runs nightly,
+on manual runs, and on a push to main or a pull request that touches its inputs
+(asg-agent-team-ethan#409, #844). So a pull request that makes Python diverge from Go fails its
+pull request checks.
 
 1. **`go`**: in `go/` with `GOWORK=off`, `go vet ./...`, `gofmt -l` (must be empty), and
    `go test ./...`. This runs the moved parity tests and the v0 runners.
@@ -460,9 +458,9 @@ push to catch it earlier.
 
 The coverage gate is what turns "a wicket lands once" into a rule. A PR that changes a check must
 leave a v0 case that exercises it, or `vectors` fails. `ci` and `vendor-drift` changed in
-asg-agent-team-ethan#409 (`ci` leaves `tests/test_generate_go_packs.py` to `slow-suites.yml` on pull
-requests, and `vendor-drift` runs on pull requests only when they touch its inputs); `dco` and
-`neutrality` are unchanged, and `neutrality` covers `go/` and `conformance-vectors/`
+asg-agent-team-ethan#409 and #844 (`ci` leaves `tests/test_generate_go_packs.py` to
+`slow-suites.yml`, and `vendor-drift` runs on pull requests only when they touch its inputs); `dco`
+and `neutrality` are unchanged, and `neutrality` covers `go/` and `conformance-vectors/`
 automatically.
 
 ## 8. Versioning

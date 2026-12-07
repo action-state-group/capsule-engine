@@ -1,6 +1,7 @@
 # Checks the vendored copies against their upstreams. A pull request runs it
-# only when it touches a vendored copy or its vendor script; every push to
-# main runs it, which is where upstream drift shows (asg-agent-team-ethan#409).
+# only when it touches a vendored copy or its vendor script, the files a pull
+# request can change to alter the result. Every push to main and a nightly run
+# it, which is where upstream drift shows (asg-agent-team-ethan#409, #844).
 name: vendor-drift
 on:
   push:
@@ -12,6 +13,8 @@ on:
       - "python/scripts/vendor_tau2_airline_conversations.py"
       - "python/capsule_engine/registry/**"
       - "python/capsule_engine/examples/data/tau2_airline/**"
+  schedule:
+    - cron: "0 8 * * *"
 
 permissions:
   contents: read
@@ -59,7 +62,7 @@ jobs:
 
   report-failure:
     needs: [cpb-registry, tau2-airline-conversations]
-    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: failure() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
     runs-on: ubuntu-latest
     permissions:
       issues: write

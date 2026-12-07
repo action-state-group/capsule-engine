@@ -10,8 +10,7 @@
 # the pack from go/packs) and its admission evaluator to
 # conformance-vectors/admission/v0, so it fails when either drifts. The Python
 # side, which holds the engine at this commit to every expected decision and
-# runs the coverage gate, takes about 5.5 minutes and runs nightly and on main
-# in slow-suites.yml (asg-agent-team-ethan#409). `conformance` fails
+# runs the coverage gate, is slow-suites.yml's `vectors` job. `conformance` fails
 # if any job it needs failed or was skipped.
 name: conformance
 on:

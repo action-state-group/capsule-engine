@@ -131,8 +131,8 @@ diff. CI runs `go test ./...` (which includes `guard/conformance_test.go` and
 to `main` and every pull request that touches `go/`, `python/`, `rust/`,
 `scripts/`, the vectors or the workflow (`.github/workflows/conformance.yml`),
 and `conformance_vectors.py --check` nightly, on manual runs, and on pushes to
-`main` that touch its inputs (`.github/workflows/slow-suites.yml`).
-`scripts/check.sh` runs all four before a push.
+`main` and pull requests that touch its inputs
+(`.github/workflows/slow-suites.yml`).
 
 ## Versions
 

@@ -1,1 +1,3 @@
-scripts/check.sh
+# The documented pre-push check (bin/asg-local-check): lint, vet, format and the touched tests.
+# Pull request CI runs the full suite; `scripts/check.sh` with no argument runs it locally.
+scripts/check.sh --light
