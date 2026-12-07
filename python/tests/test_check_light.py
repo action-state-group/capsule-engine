@@ -25,40 +25,37 @@ def plan(*paths: str) -> list[str]:
     return out.stdout.splitlines()
 
 
-EVERY_TEST_GROUP = {"pytest all", "gen-packs-tests", "release-tests", "go-test", "cargo-test", "packs-check", "vectors"}
+EVERY_TEST_GROUP = {"pytest", "gen-packs-tests", "release-tests", "go-test", "cargo-test", "packs-check", "vectors"}
 
 
 @pytest.mark.parametrize(
     ("paths", "steps"),
     [
         # A shared input selects every language that reads it; no Go code changed, so no race.
-        (["conformance-vectors/guard/v0/inference.json"], {"pytest all", "go-test", "cargo-test", "vectors"}),
+        (["conformance-vectors/guard/v0/inference.json"], {"pytest", "go-test", "cargo-test", "vectors"}),
         # Read by the Python vector generator and the Rust guard.
         (
             ["go/guard/testdata/engine-definitions.json"],
-            {"pytest all", "gen-packs-tests", "go-test", "cargo-test", "packs-check", "vectors"},
+            {"pytest", "gen-packs-tests", "go-test", "cargo-test", "packs-check", "vectors"},
         ),
         # generate_go_packs.py --check compares these copies with go/packs.
         (
             ["python/tests/fixtures/packs/everyday/pack-source.yaml"],
-            {"pytest all", "gen-packs-tests", "release-tests", "packs-check", "pack-sources"},
+            {"pytest", "gen-packs-tests", "release-tests", "packs-check", "pack-sources"},
         ),
-        # A product module runs the whole Python group: tests reach it through other imports.
-        (
-            ["python/capsule_engine/cli/format.py"],
-            {"pytest all", "release-tests", "packs-check", "vectors"},
-        ),
-        (["python/tests/conftest.py"], {"pytest all", "release-tests"}),
-        (["python/tests/test_check_light.py"], {"pytest tests/test_check_light.py"}),
-        (["python/tests/test_deleted_long_ago.py"], set()),
-        (
-            ["go/guard/engine.go", "go/guard/history.go"],
-            {"pytest all", "go-test", "go-race ./guard", "packs-check"},
-        ),
-        (["go/go.sum"], {"pytest all", "go-test", "go-race ./...", "packs-check"}),
+        (["python/capsule_engine/cli/format.py"], {"pytest", "release-tests", "packs-check", "vectors"}),
+        # A test module may be imported by another, so none is run on its own.
+        (["python/tests/test_countersign_modules.py"], {"pytest", "release-tests"}),
+        # The generator's tests are installed by one and collected through the other.
+        (["python/pyproject.toml"], {"pytest", "gen-packs-tests", "release-tests", "packs-check"}),
+        (["python/tests/conftest.py"], {"pytest", "gen-packs-tests", "release-tests", "packs-check"}),
+        (["go/guard/engine.go", "go/guard/history.go"], {"pytest", "go-test", "go-race ./guard", "packs-check"}),
+        (["go/go.sum"], {"pytest", "go-test", "go-race ./...", "packs-check"}),
         (["rust/capsule-engine/src/lib.rs"], {"cargo-test"}),
-        (["docs/design/go-guard-module.md"], {"pytest all"}),
-        (["README.md", "AGENTS.md", "go/README.md", ".asg-local-check"], set()),
+        # The word-discipline test scans these.
+        (["README.md"], {"pytest"}),
+        (["docs/design/go-guard-module.md"], {"pytest"}),
+        (["LICENSE", ".asg-local-check"], set()),
         ([".github/release.py"], {"release-tests"}),
         # A path no rule names runs every test group.
         (["Makefile"], EVERY_TEST_GROUP),
@@ -66,6 +63,21 @@ EVERY_TEST_GROUP = {"pytest all", "gen-packs-tests", "release-tests", "go-test",
 )
 def test_the_plan_follows_the_changed_paths(paths: list[str], steps: set[str]) -> None:
     assert set(plan(*paths)) == steps
+
+
+def test_the_plan_writes_nothing(tmp_path: Path) -> None:
+    unwritable = tmp_path / "cache"
+    unwritable.write_text("a file, so no directory can be made under it")
+    out = subprocess.run(
+        ["bash", str(CHECK), "--plan"],
+        cwd=ROOT,
+        env={**os.environ, "XDG_CACHE_HOME": str(unwritable)},
+        input="README.md\n",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout == "pytest\n"
 
 
 def test_a_missing_base_fails_instead_of_selecting_nothing() -> None:

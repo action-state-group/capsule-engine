@@ -45,38 +45,39 @@ caller_dir=$PWD
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/capsule-engine-check"
-mkdir -p "$cache"
 
 step() { printf '\n== %s\n' "$*"; }
 
 # light_plan: reads changed paths, one per line, and prints the test steps the
-# light run adds to lint, vet, format and dco. A shared input selects every
-# language that reads it; a Python change that is not only test files runs the
-# whole Python group; a path no rule names runs every test group.
+# light run adds to lint, vet, format and dco. The groups are not narrowed to
+# single tests: tests reach files through imports, other test modules and
+# scans of the docs. A shared input selects every language that reads it, and
+# a path no rule names runs every test group.
 light_plan() {
-  local path dir all="" tests="" gen="" release="" gotest="" race="" cargo="" vectors="" packs="" sources=""
+  local path dir pytest="" gen="" release="" gotest="" race="" cargo="" vectors="" packs="" sources=""
   while IFS= read -r path; do
     [[ -n "$path" ]] || continue
     case "$path" in
       go/packs/* | go/guard/testdata/* | conformance-vectors/*) cargo=1 vectors=1 ;;
     esac
+    # test_generate_go_packs.py (minutes on its own): the packs, the generator,
+    # the modules it imports, and what installs and collects it.
     case "$path" in
       *packs/* | *catalog_defs/* | scripts/generate_go_packs.py | go/pack/registry_gen.go | \
-        go/guard/testdata/engine-definitions.json | python/tests/test_generate_go_packs.py) gen=1 packs=1 ;;
+        go/guard/testdata/engine-definitions.json | python/tests/test_generate_go_packs.py | \
+        python/tests/conftest.py | python/pyproject.toml | python/capsule_engine/folds/loader.py | \
+        python/capsule_engine/guards/classes.py | python/capsule_engine/guards/wickets/loader.py | \
+        python/capsule_engine/guards/wickets/retired.py) gen=1 packs=1 ;;
     esac
     case "$path" in
       *pack-source.yaml | scripts/check_pack_sources.py) sources=1 ;;
     esac
     case "$path" in
-      python/tests/test_generate_go_packs.py) ;;
-      # A deleted test file has nothing left to run.
-      python/tests/test_*.py) [[ ! -f "$path" ]] || tests+=" ${path#python/}" ;;
-      python/*.md) release=1 ;;
-      python/capsule_engine/*) all=1 release=1 vectors=1 packs=1 ;;
-      python/*) all=1 release=1 ;;
-      go/README.md | go/CHANGELOG.md) ;;
+      python/capsule_engine/*) pytest=1 release=1 vectors=1 packs=1 ;;
+      python/*) pytest=1 release=1 ;;
+      go/README.md | go/CHANGELOG.md) pytest=1 ;;
       go/*)
-        gotest=1 all=1 packs=1
+        gotest=1 pytest=1 packs=1
         case "$path" in
           go/go.mod | go/go.sum) race+=" ./..." ;;
           */testdata/*) ;;
@@ -90,20 +91,16 @@ light_plan() {
             ;;
         esac
         ;;
-      conformance-vectors/*) gotest=1 all=1 ;;
+      conformance-vectors/*) gotest=1 pytest=1 ;;
       rust/*) cargo=1 ;;
-      scripts/*vectors*.py) all=1 vectors=1 ;;
-      scripts/* | docs/* | examples/*) all=1 ;;
+      scripts/*vectors*.py) pytest=1 vectors=1 ;;
       .github/*) release=1 ;;
-      *.md | LICENSE | .gitignore | .asg-local-check) ;;
-      *) all=1 release=1 gotest=1 cargo=1 vectors=1 packs=1 gen=1 ;;
+      LICENSE | .gitignore | .asg-local-check) ;;
+      scripts/* | docs/* | examples/* | *.md) pytest=1 ;;
+      *) pytest=1 release=1 gotest=1 cargo=1 vectors=1 packs=1 gen=1 ;;
     esac
   done
-  if [[ -n "$all" ]]; then
-    echo "pytest all"
-  elif [[ -n "$tests" ]]; then
-    echo "pytest$tests"
-  fi
+  [[ -z "$pytest" ]] || echo "pytest"
   [[ -z "$gen" ]] || echo "gen-packs-tests"
   [[ -z "$release" ]] || echo "release-tests"
   [[ -z "$gotest" ]] || echo "go-test"
@@ -118,6 +115,7 @@ if [[ "$mode" == plan ]]; then
   light_plan
   exit 0
 fi
+mkdir -p "$cache"
 
 # The base branch the light selection and the DCO check compare with.
 dco_base="${CHECK_DCO_BASE:-origin/main}"
@@ -297,16 +295,11 @@ group_dco() {
 
 # The light groups: lint, vet and format always, tests as the plan names them.
 group_light_python() {
-  local args
   step "ruff"
   "$venv/bin/ruff" check --config python/pyproject.toml .
-  if args="$(planned pytest)"; then
-    step "pytest$args"
-    if [[ "$args" == " all" ]]; then
-      args="--ignore=tests/test_generate_go_packs.py"
-    fi
-    # shellcheck disable=SC2086  # one word per selected test file
-    (cd python && "$py" -m pytest -q -n auto $args)
+  if planned pytest >/dev/null; then
+    step "pytest"
+    (cd python && "$py" -m pytest -q -n auto --ignore=tests/test_generate_go_packs.py)
   fi
   if planned gen-packs-tests >/dev/null; then
     step "pytest tests/test_generate_go_packs.py"

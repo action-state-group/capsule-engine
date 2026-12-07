@@ -9,7 +9,7 @@ Before adding a new component, page, pack, format or pin, name the existing one 
 Before every push: `scripts/check.sh --light`, the command in `.asg-local-check`
 (asg-agent-team-ethan#844). It runs lint, vet, format and the DCO sign-off check, plus the tests the
 commits since `origin/main` touch (`light_plan` in the script; `--plan` prints the selection for a
-list of paths): a Python change beyond test files runs the whole of pytest
+list of paths): almost any change outside `rust/` and `.github/` runs the whole of pytest
 (`test_generate_go_packs.py` only when its inputs change), a changed Go package also runs
 `go test -race`, and a shared input (`conformance-vectors/`, `go/packs/`) selects every language
 that reads it. It needs Python 3.12, Go, rustup and network access.
