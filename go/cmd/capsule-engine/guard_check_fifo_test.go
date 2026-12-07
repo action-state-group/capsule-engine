@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -32,6 +33,11 @@ func TestGuardCheckRefusesBeforeOpeningLimits(t *testing.T) {
 			t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.out, r.stderr)
 		}
 	case <-time.After(30 * time.Second):
+		// Opening the other end releases the blocked read, so the run ends.
+		if w, err := os.OpenFile(pipe, os.O_WRONLY, 0); err == nil {
+			_ = w.Close()
+		}
+		<-done
 		t.Fatal("guard check opened the limits pipe before refusing the input")
 	}
 }
