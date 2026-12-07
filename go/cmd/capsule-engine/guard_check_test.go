@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/action-state-group/capsule-engine/go/guard/external"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -239,7 +240,7 @@ func TestGuardCheckDispositionsAgreeWithTheVerdict(t *testing.T) {
 			continue // a refused input prints no result
 		}
 		checked++
-		var res externalResult
+		var res external.Result
 		if err := json.Unmarshal([]byte(out), &res); err != nil {
 			t.Fatal(err)
 		}
@@ -281,7 +282,7 @@ func TestGuardCheckSplitCapsDispositions(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	var res externalResult
+	var res external.Result
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatal(err)
 	}
@@ -296,17 +297,68 @@ func TestGuardCheckSplitCapsDispositions(t *testing.T) {
 	}
 }
 
-// TestShortReasonAnotherDeal: dedupe's reason for a repeat in another deal
-// reads in Sherlock2's words (capsule-engine#355), and only that whole reason
-// does: a reason that quotes it, as recipient_role's quotes the role the
-// action gave, keeps its own first clause.
-func TestShortReasonAnotherDeal(t *testing.T) {
-	const full = "the same act was taken in another deal inside the window: confirm it is not a duplicate"
-	if got, want := shortReason(full), "the act matches one already taken in another deal recently"; got != want {
-		t.Fatalf("shortReason(%q) = %q, want %q", full, got, want)
+// TestGuardCheckARDHold: guard check on the recorded hold prints result.json
+// byte for byte, and external.Check on the same fixture has the same findings.
+func TestGuardCheckARDHold(t *testing.T) {
+	const dir = "../../guard/external/testdata/ard-hold"
+	in, err := os.ReadFile(filepath.Join(dir, "input.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	quoted := "recipient_role '" + full + "' is not a role this rule knows; personal data passes only to 'merchant'"
-	if got, want := shortReason(quoted), "recipient_role '"+full[:strings.Index(full, ": ")]; got != want {
-		t.Fatalf("shortReason(quoted) = %q, want %q", got, want)
+	limits, err := os.ReadFile(filepath.Join(dir, "limits.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(dir, "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := runGuardCheck(t, in, "--limits", filepath.Join(dir, "limits.json"), "--unchecked-caps", "window")
+	if code != 0 || out != string(want) {
+		t.Fatalf("exit %d, stderr %q:\n%s", code, stderr, out)
+	}
+	res, err := external.Check(in, "", limits, []string{external.PeriodWindow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got)+"\n" != out {
+		t.Fatalf("the library differs from the command:\n%s", got)
+	}
+}
+
+// TestGuardCheckUnreadableLimitsOrder: an unreadable limits file is reported
+// where its profile would be applied: after the input's and the pack's
+// refusals, before --unchecked-caps'.
+func TestGuardCheckUnreadableLimitsOrder(t *testing.T) {
+	good, err := os.ReadFile(filepath.Join(emitDir, "pay-no-history.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "none.json")
+	for name, c := range map[string]struct {
+		in     []byte
+		args   []string
+		stderr string
+	}{
+		"bad input first":     {[]byte(`{"x":1}`), nil, "does not validate"},
+		"unknown pack first":  {good, []string{"--pack", "asg/nothing/9"}, "no embedded pack"},
+		"before a bad period": {good, []string{"--unchecked-caps", "weekly"}, "cannot be read"},
+		"alone":               {good, nil, "cannot be read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, out, stderr := runGuardCheck(t, c.in, append([]string{"--limits", missing}, c.args...)...)
+			if code != 2 || out != "" || !strings.Contains(stderr, c.stderr) {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, stderr)
+			}
+		})
+	}
+	// A file that is empty is read, and is no profile.
+	code, out, stderr := runGuardCheck(t, good, "--limits", writeLimits(t, ""))
+	if code != 2 || out != "" || !strings.Contains(stderr, "not a valid policy-profile") {
+		t.Fatalf("empty file: exit %d, stdout %q, stderr %q", code, out, stderr)
 	}
 }

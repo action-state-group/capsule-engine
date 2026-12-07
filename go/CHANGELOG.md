@@ -5,6 +5,8 @@ and `portedDefinitions` (`guard/engine.go`).
 
 ## Unreleased
 
+- Added (capsule-engine#360): package `go/guard/external`: `external.Check(input, packID, limits, unchecked)` is `capsule-engine guard check`'s evaluation, from one `external-check-input/v0` to an `external-check-result/v0` value, with the same schema validation and refusals. The command calls it; its output does not change. The vendored schemas move to `go/guard/external/schemas/`.
+
 ## 0.9.0 — 2026-12-05
 
 A minor on v0 (RELEASING.md): a new pack version (`asg/everyday/0.3.10`, `packs/everyday-0.3.10/PROVENANCE.json`), a new ported definition (`counterparty_seen_before/5.0.0`), API additions (`guard.RuleResult.Disposition`, `guard.Engine.WithUncheckedCaps`, `admission.StandardHistory5Counts`) and new command surface (`guard check --unchecked-caps`, `admission validate`, the findings' `disposition`). Cut so evidencebook-skills' ARD setup, which installs the latest `go/v*` (evidencebook-skills#909), gets findings that say ask or deny. Behaviour changes: on a history that may be missing acts, Go no longer allows a pay Python refuses (#328); `guard check` defaults a buyer to `asg/everyday/0.3.10`, where it was 0.3.8; dedupe's repeat-in-another-deal finding reads in plain words (#355). Merged since v0.8.0 that touch `go/`: #324, #326, #329, #330, #332, #334, #341, #342, #349, #356; #324, #326, #332 and #334 change only tests, CI, the README or a comment. The entries below cite issues, not PRs.

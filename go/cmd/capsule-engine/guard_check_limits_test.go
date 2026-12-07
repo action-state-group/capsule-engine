@@ -6,10 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/action-state-group/capsule-engine/go/guard"
-	"github.com/action-state-group/capsule-engine/go/pack"
+	"github.com/action-state-group/capsule-engine/go/guard/external"
 )
 
 func writeLimits(t *testing.T, body string) string {
@@ -26,8 +24,9 @@ const personProfile = `{"format":"policy-profile/v0","packs":[` +
 	`{"pack":"asg/everyday","parameters":{"caps":{"caps_minor":{"money.purchase":3000},"per_action_minor":{"money.purchase":1500}}}}]}`
 
 // TestGuardCheckLimits: a person's limits tighten the pack's, the findings of
-// a failing limit say " you set", and the result is the one a host gets that
-// applies the same profile to the Go guard itself.
+// a failing limit say " you set"; the result is the one a host gets that
+// applies the same profile to the Go guard itself
+// (guard/external TestCheckEqualsAHostApplyingTheProfile).
 func TestGuardCheckLimits(t *testing.T) {
 	in, err := os.ReadFile(filepath.Join(emitDir, "pay-second-in-week.json"))
 	if err != nil {
@@ -38,11 +37,11 @@ func TestGuardCheckLimits(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	var r externalResult
+	var r external.Result
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatal(err)
 	}
-	byID := map[string]externalFinding{}
+	byID := map[string]external.Finding{}
 	for _, f := range r.Findings {
 		byID[f.ID] = f
 	}
@@ -56,47 +55,6 @@ func TestGuardCheckLimits(t *testing.T) {
 	if r.Verdict == "allow" {
 		t.Fatalf("verdict %s", r.Verdict)
 	}
-
-	// The same result from a host that applies the profile itself.
-	a, h, err := guard.DecodeCheckInput(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := pack.LoadEveryday0310()
-	if err != nil {
-		t.Fatal(err)
-	}
-	e, err := guard.NewEngine(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	prof, err := guard.DecodeProfile([]byte(personProfile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.WithOperatorLimits(hostLimits{prof.Packs["asg/everyday"].Caps, guard.LimitSource{Source: guard.LimitSourceProfile, ProfileDigest: prof.Digest}})
-	e.WithoutApprovalRecords()
-	d, err := e.CheckWithHistory(a, h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := json.Marshal(externalResultOf(e.Report(a, d)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out != string(want)+"\n" {
-		t.Fatalf("differs from a host applying the profile:\n got  %s\n want %s", out, want)
-	}
-}
-
-type hostLimits struct {
-	caps   map[string]map[string]int64
-	source guard.LimitSource
-}
-
-func (l hostLimits) InForce(key, class string, _ time.Time) (guard.LimitInForce, bool) {
-	v, ok := l.caps[key][class]
-	return guard.LimitInForce{ValueMinor: v, Source: l.source}, ok
 }
 
 // A profile with no entry for the pack changes nothing, and a run without
@@ -146,7 +104,7 @@ func TestGuardCheckLimitsEscalate(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	var r externalResult
+	var r external.Result
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatal(err)
 	}

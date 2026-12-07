@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/capsule-engine/go/guard/external"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,13 +16,13 @@ const (
 	windowOnly    = `{"format":"policy-profile/v0","packs":[{"pack":"asg/everyday","parameters":{"caps":{"caps_minor":{"money.purchase":3000}}}}]}`
 )
 
-func findingsOf(t *testing.T, out string) (externalResult, map[string]externalFinding) {
+func findingsOf(t *testing.T, out string) (external.Result, map[string]external.Finding) {
 	t.Helper()
-	var r externalResult
+	var r external.Result
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatal(err)
 	}
-	byID := map[string]externalFinding{}
+	byID := map[string]external.Finding{}
 	for _, f := range r.Findings {
 		byID[f.ID] = f
 	}
