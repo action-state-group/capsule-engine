@@ -35,8 +35,8 @@ owner, a version and an evidence class (`FACT`, `RULE`, `JUDGED`, `CONFIRM`,
 A two-row sample is in
 `python/capsule_engine/register/examples/obligation-register-v0-sample.yaml`. A larger one, the
 EU AI Act obligations register, is kept as a test vector at
-`python/tests/fixtures/register-vectors/eu-ai-act-obligations/register.yaml`; its rows are
-published as evidencebook-skills `eu-ai-act-obligations` 0.4.0.
+`python/tests/fixtures/register-vectors/eu-ai-act-obligations/register.yaml`; evidencebook-skills'
+`eu-ai-act-obligations` pack publishes rows from it.
 
 ## Sample compiler
 
