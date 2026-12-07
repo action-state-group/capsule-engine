@@ -44,6 +44,11 @@ EVERY_TEST_GROUP = {"pytest", "gen-packs-tests", "release-tests", "go-test", "ca
             {"pytest", "gen-packs-tests", "release-tests", "packs-check", "pack-sources"},
         ),
         (["python/capsule_engine/cli/format.py"], {"pytest", "release-tests", "packs-check", "vectors"}),
+        # A file the generator copies, outside any packs directory.
+        (
+            ["python/capsule_engine/guards/action_taxonomy.json"],
+            {"pytest", "gen-packs-tests", "release-tests", "packs-check", "vectors"},
+        ),
         # A test module may be imported by another, so none is run on its own.
         (["python/tests/test_countersign_modules.py"], {"pytest", "release-tests"}),
         # The generator's tests are installed by one and collected through the other.

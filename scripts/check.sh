@@ -60,14 +60,14 @@ light_plan() {
     case "$path" in
       go/packs/* | go/guard/testdata/* | conformance-vectors/*) cargo=1 vectors=1 ;;
     esac
-    # test_generate_go_packs.py (minutes on its own): the packs, the generator,
-    # the modules it imports, and what installs and collects it.
+    # test_generate_go_packs.py (minutes on its own) runs for the generator,
+    # its test, what installs and collects it, and the files it reads and
+    # writes. The engine code it imports is left to its pull request job;
+    # packs-check below runs the generator on the real tree for any of it.
     case "$path" in
-      *packs/* | *catalog_defs/* | scripts/generate_go_packs.py | go/pack/registry_gen.go | \
-        go/guard/testdata/engine-definitions.json | python/tests/test_generate_go_packs.py | \
-        python/tests/conftest.py | python/pyproject.toml | python/capsule_engine/folds/loader.py | \
-        python/capsule_engine/guards/classes.py | python/capsule_engine/guards/wickets/loader.py | \
-        python/capsule_engine/guards/wickets/retired.py) gen=1 packs=1 ;;
+      scripts/generate_go_packs.py | python/tests/test_generate_go_packs.py | python/tests/conftest.py | \
+        python/pyproject.toml | *packs/* | *catalog_defs/* | python/capsule_engine/guards/action_taxonomy.json | \
+        go/pack/registry_gen.go | go/guard/testdata/engine-definitions.json) gen=1 packs=1 ;;
     esac
     case "$path" in
       *pack-source.yaml | scripts/check_pack_sources.py) sources=1 ;;
