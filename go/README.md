@@ -10,6 +10,7 @@ capsulectl plugins compile them in.
 | `canon` | JCS canonical JSON values, used by every digest |
 | `pack` | the pack runtime: loading a pack, its wicket and fold definitions and their digests, pinned at the digests the engine computed |
 | `packs` | the embedded pack versions the Go guard serves (everyday, seller, inference), generated from `../python/capsule_engine/packs/catalog` |
+| `guard/external` | `guard check`'s evaluation: one external-check-input/v0 in, one external-check-result/v0 out |
 | `guard` | the engine: every ported wicket check, the action-class gate, folds, deal records and history, external-check-input/v0 envelopes, sale bundles, and the per-rule report |
 
 `portedDefinitions` (`guard/engine.go`) is the exact list of wicket and fold
@@ -100,13 +101,15 @@ class with no approver. Every failing finding carries one; so does a check that 
 action without failing (a caps window the history cannot decide, a check that fails closed); a pass
 carries none. An escalation has only `ask`; a `deny` finding means the verdict is `deny`. The
 packs and the two schemas are embedded, so the binary stands alone; the schemas are evidencebook's
-public copies (`cmd/capsule-engine/schemas/PROVENANCE.json`). The pack is `--pack`, else the
+public copies (`guard/external/schemas/PROVENANCE.json`). The pack is `--pack`, else the
 input's `rules_pin`, else its `party_role` (a buyer, or no `party_role`: `asg/everyday/0.3.10`; a seller:
-`asg/seller/0.1.5`). Those defaults are fixed in `partyPacks` (`cmd/capsule-engine/guard_check.go`) and move only by a change there, so a deal that must run another embedded version names it with `--pack` or a `rules_pin`. A `party_role` with no pack leaves the action unevaluable: no pack runs, and the `not_evaluable` result carries the buyer pack's id and digest because a result must name one (the goldens hold the same). Exit 0 means a result was printed; exit 2 means none could be, with one line
+`asg/seller/0.1.5`). Those defaults are fixed in `partyPacks` (`guard/external/external.go`) and move only by a change there, so a deal that must run another embedded version names it with `--pack` or a `rules_pin`. A `party_role` with no pack leaves the action unevaluable: no pack runs, and the `not_evaluable` result carries the buyer pack's id and digest because a result must name one (the goldens hold the same). Exit 0 means a result was printed; exit 2 means none could be, with one line
 on stderr that names no value from the input. It applies the pack's own caps limits, and a person's own when the host passes `--limits PROFILE.json` (a `policy-profile/v0` of limits the host says the person set; a failing finding of such a limit says `" you set"`). A period the person set no limit for falls to the pack's default, as before, unless the host names it in `--unchecked-caps per_action,window` (either or both): that period is not compared, gets no finding (never a `pass`), and the engine's caps evidence names its `limit_source` as `host_left_unchecked`. The flag is refused for a period the `--limits` file also sets; the policy-profile format is unchanged (capsule-engine#340). The result names the pack it ran (`ruleset_id`, `definition_digest`), so a default chosen by role is always visible. The output is held
 byte for byte to `guard/testdata/emit/golden/` by `TestGuardCheckGoldens`. It is a subcommand of
 `capsule-engine` rather than the `capsulectl-engine` plugin's `engine check`, which checks an
 `engine-ruleset/v0` and runs no pack.
+
+A Go caller that must run the same evaluation, for example to replay a check over a recorded input, calls `external.Check` (package `guard/external`) with the input, a pack id, the limits profile's bytes and the unchecked periods; the command itself calls it.
 
 ## Running it
 
