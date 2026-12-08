@@ -42,6 +42,8 @@ jobs:
       GOWORK: "off"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the race step diffs against the base
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go/go.mod
@@ -52,6 +54,39 @@ jobs:
         run: go vet ./...
       - name: test
         run: go test ./...
+      # The packages `scripts/check.sh --light` races, for this pull request's
+      # or push's changed paths. A push is compared with the commit it
+      # replaced; if that commit cannot be read, every package is raced.
+      - name: race the touched packages
+        working-directory: .
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PR_BASE" ]]; then
+            base=$(git merge-base HEAD "$PR_BASE")
+          elif git cat-file -e "$PUSH_BEFORE^{commit}"; then
+            base=$PUSH_BEFORE
+          else
+            base=""
+          fi
+          if [[ -n "$base" ]]; then
+            changed=$(git -c core.quotepath=off diff --name-only --no-renames "$base" HEAD)
+            plan=$(scripts/check.sh --plan <<<"$changed")
+            pkgs=$(sed -n 's/^go-race //p' <<<"$plan")
+          else
+            echo "no commit to compare with: racing every package"
+            pkgs=./...
+          fi
+          if [[ -z "$pkgs" ]]; then
+            echo "no Go package to race"
+            exit 0
+          fi
+          cd go
+          echo "go test -race $pkgs"
+          # shellcheck disable=SC2086  # one word per package
+          go test -race $pkgs
 
   rust:
     runs-on: ubuntu-latest
