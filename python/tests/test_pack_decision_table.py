@@ -85,11 +85,12 @@ def _declared_facts(constraint_id: str, declaration: dict) -> dict:
     return {"constraint_id": constraint_id, "in_scope": False, "missing_field": None}
 
 
-@pytest.mark.parametrize("pack_dir", PACK_DIRS, ids=lambda p: p.name)
+# Only the tables that declare n/a populations have anything to check here.
+@pytest.mark.parametrize(
+    "pack_dir", [p for p in PACK_DIRS if any("n_a" in row for row in _load_table(p))], ids=lambda p: p.name
+)
 def test_every_n_a_declares_its_population_and_matches_the_sealed_evidence_digest(pack_dir):
     table = _load_table(pack_dir)
-    if not any("n_a" in row for row in table):
-        pytest.skip(f"{pack_dir.name}'s table declares no n/a populations")
     fixture = _load_fixture_by_action_id(pack_dir)
     for row in table:
         records = {c["id"]: c for c in fixture[row["action_id"]]["constraints"] if c["result"] == "n/a"}
