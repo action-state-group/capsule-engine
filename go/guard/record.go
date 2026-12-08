@@ -1291,3 +1291,5 @@ func encodeJSONStrings(ss []string) json.RawMessage {
 	raw, _ := json.Marshal(ss)
 	return raw
 }
+
+// ci-cut race test (temporary, never merged).
