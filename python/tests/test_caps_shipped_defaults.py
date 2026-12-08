@@ -8,7 +8,7 @@ shipped 10_000_000 (100,000.00) for every class: the config was present and
 wrong, and a consumer's cap could never fire. This test walks every ``caps``
 wicket the repo ships -- the core catalog and every catalog pack -- so a new
 definition is checked by default, and only an entry named in ``EXEMPT``, with
-its reason, is skipped.
+its reason, is left out.
 """
 from __future__ import annotations
 
@@ -52,10 +52,10 @@ def test_every_exemption_names_a_wicket_that_still_ships():
     assert set(EXEMPT) <= {w.wicket_id for w in _shipped_caps_wickets()}
 
 
-@pytest.mark.parametrize("wicket", _shipped_caps_wickets(), ids=lambda w: w.wicket_id)
+@pytest.mark.parametrize(
+    "wicket", [w for w in _shipped_caps_wickets() if w.wicket_id not in EXEMPT], ids=lambda w: w.wicket_id
+)
 def test_shipped_caps_default_is_within_ten_times_the_consumer_default(wicket):
-    if wicket.wicket_id in EXEMPT:
-        pytest.skip(EXEMPT[wicket.wicket_id])
     limits = [
         ("caps_minor", wicket.config.get("caps_minor") or {}, CONSUMER_WINDOW_MINOR),
         ("per_action_minor", wicket.config.get("per_action_minor") or {}, CONSUMER_PER_ACTION_MINOR),

@@ -85,11 +85,19 @@ def _declared_facts(constraint_id: str, declaration: dict) -> dict:
     return {"constraint_id": constraint_id, "in_scope": False, "missing_field": None}
 
 
-@pytest.mark.parametrize("pack_dir", PACK_DIRS, ids=lambda p: p.name)
+def _may_declare_n_a(pack_dir: Path) -> bool:
+    """False only for a table that loads and declares no n/a population. One
+    that fails to load stays in, so its own test reports the error rather than
+    collection stopping for every pack."""
+    try:
+        return any("n_a" in row for row in _load_table(pack_dir))
+    except (OSError, yaml.YAMLError, KeyError, TypeError):
+        return True
+
+
+@pytest.mark.parametrize("pack_dir", [p for p in PACK_DIRS if _may_declare_n_a(p)], ids=lambda p: p.name)
 def test_every_n_a_declares_its_population_and_matches_the_sealed_evidence_digest(pack_dir):
     table = _load_table(pack_dir)
-    if not any("n_a" in row for row in table):
-        pytest.skip(f"{pack_dir.name}'s table declares no n/a populations")
     fixture = _load_fixture_by_action_id(pack_dir)
     for row in table:
         records = {c["id"]: c for c in fixture[row["action_id"]]["constraints"] if c["result"] == "n/a"}
