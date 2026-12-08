@@ -1,20 +1,25 @@
-# The suites too slow for the pull request path (asg-agent-team-ethan#409).
-# They run nightly, on dispatch and on a push to main that touches their
-# inputs. Before pushing a change to these paths, run `scripts/check.sh`,
-# which runs both.
+# The two longer suites, in their own workflow (asg-agent-team-ethan#409). They
+# run on pull requests that touch their inputs (asg-agent-team-ethan#844),
+# nightly, on dispatch and on a push to main that touches the same paths.
 #
-# `vectors` (about 5.5 minutes) holds the Python engine at this commit to
-# every expected decision in the shared conformance vectors and runs the
-# coverage gate (docs/design/go-guard-module.md §5, §7); the Go and Rust sides
-# of the same vectors run on pull requests in conformance.yml.
-# `generate-go-packs-tests` runs python/tests/test_generate_go_packs.py (about
-# 4.5 minutes alone), which ci.yml's pull request run leaves out; the
-# `packs` job in conformance.yml still checks the generated tree on pull
-# requests.
+# `vectors` (about 3 minutes) holds the Python engine at this commit to every
+# expected decision in the shared conformance vectors and runs the coverage
+# gate (docs/design/go-guard-module.md §5, §7); the Go and Rust sides of the
+# same vectors run in conformance.yml. `generate-go-packs-tests` (about 4
+# minutes) runs python/tests/test_generate_go_packs.py, which ci.yml's test
+# job leaves out.
 name: slow-suites
 on:
   push:
     branches: [main]
+    paths:
+      - ".github/workflows/slow-suites.yml"
+      - ".github/scripts/report-failure.sh"
+      - "python/**"
+      - "go/**"
+      - "conformance-vectors/**"
+      - "scripts/**"
+  pull_request:
     paths:
       - ".github/workflows/slow-suites.yml"
       - ".github/scripts/report-failure.sh"
@@ -60,7 +65,7 @@ jobs:
           python-version: "3.12"
       - name: install
         run: pip install -e ".[dev]"
-      - name: pytest (the module ci.yml's pull request run leaves out)
+      - name: pytest (the module ci.yml's test job leaves out)
         run: pytest -q -n auto tests/test_generate_go_packs.py
 
   report-failure:

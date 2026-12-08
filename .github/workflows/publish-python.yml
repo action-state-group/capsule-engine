@@ -16,9 +16,9 @@ on:
   # twine check the release will run — catches packaging regressions before
   # a tag exists. `publish` below needs a python/v tag, so this never uploads.
   push:
-    paths: ["python/**"]
+    paths: ["python/**", ".github/workflows/publish-python.yml"]
   pull_request:
-    paths: ["python/**"]
+    paths: ["python/**", ".github/workflows/publish-python.yml"]
 
 permissions:
   contents: read

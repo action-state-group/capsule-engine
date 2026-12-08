@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Local check before a push (asg-agent-team-ethan#409). Runs the commands CI
-# runs, with the same flags, and exits non-zero if any of them fails.
+# Local checks (asg-agent-team-ethan#409, #844). Runs the commands CI runs,
+# with the same flags, and exits non-zero if any of them fails.
 #
-#   scripts/check.sh
+#   scripts/check.sh --light   before a push (.asg-local-check)
+#   scripts/check.sh           the full check
 #
-# It runs every job a pull request ran before asg-agent-team-ethan#409
-# (ci.yml, conformance.yml, vendor-drift.yml, the publish-python build),
-# including the parts that now run only nightly and on main in
-# slow-suites.yml (the conformance vectors and all of pytest; pull requests
-# leave out tests/test_generate_go_packs.py) or only on the pull requests
-# vendor-drift.yml's path list matches, and dco.yml's sign-off check on the
-# commits since the base branch (CHECK_DCO_BASE, default origin/main). The
-# groups (python, wheel, go, rust, packs, vendor-drift, dco) run at the same
-# time after one shared install, so the wall time is the longest group's;
-# pytest runs in parallel too, the same tests as a serial `pytest -q`. Main
-# and the nightly run nothing beyond this, so there is no second tier.
-# vendor-drift clones scitt-payload-binding and tau2-bench (shallow, about
-# 450 MB) at their default branches' heads. Not run locally: neutrality.yml
-# (its term list is a CI-only secret).
+# --light runs lint, vet, format and the DCO check, plus the tests the commits
+# since the base branch touch (light_plan below names them); pull requests run
+# the rest. --plan prints what --light would add for the changed paths read
+# from stdin, and runs nothing. When a job you expect on a pull request is
+# missing or skipped on its head, run the full check.
 #
-# Needs Python 3.12 and 3.11 (with uv on PATH, `uv python install` fetches
+# The full check runs what the pull request and main workflows run: ci.yml,
+# conformance.yml, slow-suites.yml, the vendor-drift.yml checks, the
+# publish-python.yml build, and dco.yml's sign-off check on the commits since
+# the base branch (CHECK_DCO_BASE, default origin/main). In both modes the
+# groups run at the same time after one shared install, so the wall time is
+# the longest group's; pytest runs in parallel too, the same tests as a serial
+# `pytest -q`. The full check's vendor-drift clones scitt-payload-binding and
+# tau2-bench (shallow, about 450 MB) at their default branches' heads. Not run
+# locally: neutrality.yml (its term list is a CI-only secret).
+#
+# Needs Python 3.12, and 3.11 for the full check (with uv on PATH, `uv python install` fetches
 # them when missing; without uv, python3.12 and python3.11 on PATH), Go at
 # go/go.mod's version, rustup (rust/rust-toolchain.toml installs its pin),
 # git and network access for the pinned checkouts. Python runs in
@@ -28,18 +30,116 @@
 # installed as CI installs it.
 set -euo pipefail
 
-if (($#)); then
-  echo "usage: scripts/check.sh" >&2
-  exit 2
-fi
+mode=full
+case "$#:${1-}" in
+  0:) ;;
+  1:--light) mode=light ;;
+  1:--plan) mode=plan ;;
+  *)
+    echo "usage: scripts/check.sh [--light | --plan]" >&2
+    exit 2
+    ;;
+esac
 
 caller_dir=$PWD
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/capsule-engine-check"
-mkdir -p "$cache"
 
 step() { printf '\n== %s\n' "$*"; }
+
+# light_plan: reads changed paths, one per line, and prints the test steps the
+# light run adds to lint, vet, format and dco. The groups are not narrowed to
+# single tests: tests reach files through imports, other test modules and
+# scans of the docs. A shared input selects every language that reads it, and
+# a path no rule names runs every test group.
+light_plan() {
+  local path dir pytest="" gen="" release="" gotest="" race="" cargo="" vectors="" packs="" sources=""
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    case "$path" in
+      go/packs/* | go/guard/testdata/* | conformance-vectors/*) cargo=1 vectors=1 ;;
+    esac
+    # test_generate_go_packs.py (minutes on its own) runs for the generator,
+    # its test, what installs and collects it, and the files it reads and
+    # writes. The engine code it imports is left to its pull request job;
+    # packs-check below runs the generator on the real tree for any of it.
+    case "$path" in
+      scripts/generate_go_packs.py | python/tests/test_generate_go_packs.py | python/tests/conftest.py | \
+        python/pyproject.toml | *packs/* | *catalog_defs/* | python/capsule_engine/guards/action_taxonomy.json | \
+        go/pack/registry_gen.go | go/guard/testdata/engine-definitions.json) gen=1 packs=1 ;;
+    esac
+    case "$path" in
+      *pack-source.yaml | scripts/check_pack_sources.py) sources=1 ;;
+    esac
+    case "$path" in
+      python/capsule_engine/*) pytest=1 release=1 vectors=1 packs=1 ;;
+      python/*) pytest=1 release=1 ;;
+      go/README.md | go/CHANGELOG.md) pytest=1 ;;
+      go/*)
+        gotest=1 pytest=1 packs=1
+        case "$path" in
+          go/go.mod | go/go.sum) race+=" ./..." ;;
+          */testdata/*) ;;
+          *.go)
+            dir=$(dirname "$path")
+            # A deleted package has no files left to race.
+            if compgen -G "$dir/*.go" >/dev/null; then
+              dir=".${dir#go}"
+              [[ " $race " == *" $dir "* ]] || race+=" $dir"
+            fi
+            ;;
+        esac
+        ;;
+      conformance-vectors/*) gotest=1 pytest=1 ;;
+      rust/*) cargo=1 ;;
+      scripts/*vectors*.py) pytest=1 vectors=1 ;;
+      .github/*) release=1 ;;
+      LICENSE | .gitignore | .asg-local-check) ;;
+      scripts/* | docs/* | examples/* | *.md) pytest=1 ;;
+      *) pytest=1 release=1 gotest=1 cargo=1 vectors=1 packs=1 gen=1 ;;
+    esac
+  done
+  [[ -z "$pytest" ]] || echo "pytest"
+  [[ -z "$gen" ]] || echo "gen-packs-tests"
+  [[ -z "$release" ]] || echo "release-tests"
+  [[ -z "$gotest" ]] || echo "go-test"
+  [[ -z "$race" ]] || echo "go-race$race"
+  [[ -z "$cargo" ]] || echo "cargo-test"
+  [[ -z "$packs" ]] || echo "packs-check"
+  [[ -z "$sources" ]] || echo "pack-sources"
+  [[ -z "$vectors" ]] || echo "vectors"
+}
+
+if [[ "$mode" == plan ]]; then
+  light_plan
+  exit 0
+fi
+mkdir -p "$cache"
+
+# The base branch the light selection and the DCO check compare with.
+dco_base="${CHECK_DCO_BASE:-origin/main}"
+if [[ "$dco_base" == origin/* ]]; then
+  step "fetch $dco_base"
+  git fetch -q origin "${dco_base#origin/}"
+fi
+
+plan=""
+if [[ "$mode" == light ]]; then
+  # Each assigned alone, so a missing base or a failing diff fails the run
+  # instead of selecting nothing.
+  base="$(git merge-base HEAD "$dco_base")"
+  changed="$(git -c core.quotepath=off diff --name-only --no-renames "$base" HEAD)"
+  plan="$(light_plan <<<"$changed")"
+  step "light: tests selected for $dco_base..HEAD"
+  echo "${plan:-none (lint, vet, format and dco only)}"
+fi
+# planned STEP: the step's arguments, or fails when the plan does not name it.
+planned() {
+  local line
+  line="$(grep -E "^$1( |\$)" <<<"$plan")" || return 1
+  echo "${line#"$1"}"
+}
 
 python_for() { # python_for 3.12 -> path of an interpreter of that version
   if command -v uv >/dev/null; then
@@ -177,7 +277,6 @@ group_vendor_drift() {
 # dco.yml: every commit the pull request adds carries a sign-off, matched as
 # dco.yml matches it. The base is the branch the pull request targets,
 # origin/main unless CHECK_DCO_BASE names another ref.
-dco_base="${CHECK_DCO_BASE:-origin/main}"
 group_dco() {
   step "dco (dco.yml), commits in $dco_base..HEAD"
   local base shas missing=0 sha
@@ -194,12 +293,76 @@ group_dco() {
   return "$missing"
 }
 
-if [[ "$dco_base" == origin/* ]]; then
-  step "fetch $dco_base (dco)"
-  git fetch -q origin "${dco_base#origin/}"
-fi
+# The light groups: lint, vet and format always, tests as the plan names them.
+group_light_python() {
+  step "ruff"
+  "$venv/bin/ruff" check --config python/pyproject.toml .
+  if planned pytest >/dev/null; then
+    step "pytest"
+    (cd python && "$py" -m pytest -q -n auto --ignore=tests/test_generate_go_packs.py)
+  fi
+  if planned gen-packs-tests >/dev/null; then
+    step "pytest tests/test_generate_go_packs.py"
+    (cd python && "$py" -m pytest -q -n auto tests/test_generate_go_packs.py)
+  fi
+  if planned release-tests >/dev/null; then
+    step "release helper tests"
+    (cd python && "$py" -m pytest -q ../.github/test_release.py)
+  fi
+}
 
-groups=(python wheel go rust packs vendor_drift dco)
+group_light_go() {
+  local pkgs
+  cd go
+  export GOWORK=off
+  step "gofmt and go vet"
+  test -z "$(gofmt -l .)" || { gofmt -l .; return 1; }
+  go vet ./...
+  if planned go-test >/dev/null; then
+    step "go test"
+    go test ./...
+  fi
+  if pkgs="$(planned go-race)"; then
+    step "go test -race$pkgs"
+    # shellcheck disable=SC2086  # one word per package
+    go test -race $pkgs
+  fi
+}
+
+group_light_rust() {
+  cd rust
+  rustup toolchain install
+  step "cargo fmt and clippy"
+  cargo fmt --check
+  cargo clippy --locked --all-targets -- -D warnings
+  if planned cargo-test >/dev/null; then
+    step "cargo test"
+    cargo test --locked
+  fi
+}
+
+group_light_packs() {
+  if planned packs-check >/dev/null; then
+    step "generate_go_packs.py --check"
+    "$py" scripts/generate_go_packs.py --check
+  fi
+  if planned pack-sources >/dev/null; then
+    step "pack-sources, evidencebook-skills at $skills_ref"
+    clone_at "$cache/evidencebook-skills" https://github.com/action-state-group/evidencebook-skills.git "$skills_ref"
+    "$py" scripts/check_pack_sources.py "$cache/evidencebook-skills"
+  fi
+  if planned vectors >/dev/null; then
+    step "conformance and referee vectors"
+    "$py" scripts/conformance_vectors.py --check
+    "$py" scripts/referee_vectors.py --check
+  fi
+}
+
+if [[ "$mode" == light ]]; then
+  groups=(light_python light_go light_rust light_packs dco)
+else
+  groups=(python wheel go rust packs vendor_drift dco)
+fi
 set -m
 for g in "${groups[@]}"; do
   ( set -euo pipefail; s=$SECONDS; "group_$g"; echo "== $g passed in $((SECONDS - s))s" ) >"$logs/$g.log" 2>&1 &

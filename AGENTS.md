@@ -6,15 +6,23 @@ Before adding a new component, page, pack, format or pin, name the existing one 
 
 ## Check before you push
 
-Before every push: `scripts/check.sh` (about 6 minutes on an 18-core Apple-silicon Mac mini, its
-groups running in parallel after one install, capsule-engine#335; it needs Python 3.11 and 3.12,
-Go, rustup, and network access for the pinned checkouts and for shallow clones of
-scitt-payload-binding and tau2-bench, about 450 MB, as the script's header says). It runs every
-job a pull request ran before asg-agent-team-ethan#409, and dco's sign-off check on the commits
-since `origin/main`, so there is no second tier. Pull requests
-run only the fast set: the Python conformance vectors and `python/tests/test_generate_go_packs.py`
-run nightly and on main (`slow-suites`), and `vendor-drift` runs only on pull requests that touch a
-vendored copy or its vendor script. `neutrality` needs a CI-only secret and runs only in CI.
+Before every push: `scripts/check.sh --light`, the command in `.asg-local-check`
+(asg-agent-team-ethan#844). It runs lint, vet, format and the DCO sign-off check, plus the tests the
+commits since `origin/main` touch (`light_plan` in the script; `--plan` prints the selection for a
+list of paths): almost any change outside `rust/` and `.github/` runs the whole of pytest
+(`test_generate_go_packs.py` only when its inputs change), a changed Go package also runs
+`go test -race`, and a shared input (`conformance-vectors/`, `go/packs/`) selects every language
+that reads it. It needs Python 3.12, Go, rustup and network access.
+
+Pull request CI runs the full suite, and a merge waits for it: `ci` (pytest, release helper tests,
+the clean-room wheel on 3.11 and 3.12), `conformance` (Go, Rust, packs, pack sources),
+`slow-suites` (the Python conformance and referee vectors and
+`python/tests/test_generate_go_packs.py`), `publish-python` (build and `twine check`),
+`vendor-drift`, `dco` and `neutrality` (which needs a CI-only secret). All but `ci`, `dco` and
+`neutrality` run only on pull requests that touch their inputs. When a job you expect is missing or
+skipped on the head, run `scripts/check.sh` with no argument, the full local check (Python 3.11
+too, and about 450 MB of shallow clones, as the script's header says). A red run on main or a
+nightly opens a `ci-red` issue.
 
 ## Guard decisions with local-only fields stay on this machine
 
@@ -63,9 +71,8 @@ expected decisions. A wicket or fold change lands in one PR with both implementa
 embedded packs and the ported definitions against the catalog, and decides the shared vectors
 (`conformance-vectors/guard/v0`) with both: Python at the PR's head must write every expected
 decision as committed, and Go must decide each the same, apart from the cases pinned in
-`KNOWN-DIFFERENCES.json`. A pull request runs only the Go side. The Python side is enforced
-before merge by `scripts/check.sh`, and in CI after merge by `slow-suites` (job `vectors`, on
-pushes to main and nightly), not on the pull request. A behavior change re-writes the vectors
+`KNOWN-DIFFERENCES.json`. On a pull request the Python side is `slow-suites` (job `vectors`) and the
+Go side is `conformance`. A behavior change re-writes the vectors
 (`python scripts/conformance_vectors.py --write`) and changes Go in the same PR. When a served
 pack cuts a new version, run `scripts/generate_go_packs.py` and then `--write`, which moves every
 case to the new version, and re-pin any known difference that moved. A new check, or a
