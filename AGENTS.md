@@ -55,7 +55,8 @@ Go path added later that writes report or bundle output for another party needs 
 share-boundary review, and a test that it refuses local-only fields, as a Python one does.
 One id of another deal does leave the checker: with `--matched-capsule-id` (off by default,
 capsule-engine#375), `guard check` names the record dedupe matched in another deal, to the host
-that sent that history, for its own display. The host never seals or shares it.
+that sent that history, for its own display. The engine puts it in no reason and no rule row; the
+host must not seal or share it (capsulectl drops it, evidencebook#1472).
 
 ## The Go guard and the Python guard ship together
 

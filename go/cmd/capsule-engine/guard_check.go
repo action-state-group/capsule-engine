@@ -56,8 +56,8 @@ import (
 //
 // --matched-capsule-id adds matched_capsule_id to dedupe's finding for a
 // repeat in another deal: the earlier record's id from the history the host
-// sent, so it can show the person which deal that is. It is local only: the
-// host never seals it, puts it in a reason or sends it to a counterparty.
+// sent, so it can show the person which deal that is. The engine puts it in no
+// reason; the host must not seal it or send it to a counterparty.
 // Without the flag the output has no such member, which a host with an older
 // closed schema would refuse.
 const guardCheckUsage = "usage: capsule-engine guard check [--pack ID] [--limits PROFILE.json] [--unchecked-caps per_action,window] [--matched-capsule-id] < external-check-input.json"

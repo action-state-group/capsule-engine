@@ -69,8 +69,8 @@ type Finding struct {
 	Value       *int64 `json:"value,omitempty"`
 	// MatchedCapsuleID is set only with WithMatchedCapsuleID, on dedupe's
 	// repeat in another deal: the earlier record's capsule id, from the
-	// history the caller sent. It is for the person's own display: never
-	// sealed, put in a reason or sent to a counterparty.
+	// history the caller sent, for the person's own display. It is in no
+	// reason; the caller must not seal it or send it to a counterparty.
 	MatchedCapsuleID string `json:"matched_capsule_id,omitempty"`
 }
 
