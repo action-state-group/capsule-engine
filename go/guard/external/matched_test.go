@@ -103,3 +103,23 @@ func TestMatchedCapsuleIDAbsent(t *testing.T) {
 		})
 	}
 }
+
+// TestMatchedCapsuleIDRules: CheckRules takes the option too, and it adds the
+// id to the Result only: the rule rows are the default ones.
+func TestMatchedCapsuleIDRules(t *testing.T) {
+	input := read(t, filepath.Join(emitDir, "pay-repeat-other-deal.json"))
+	_, plainRows, err := CheckRules(input, "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, rows, err := CheckRules(input, "", nil, nil, WithMatchedCapsuleID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := matchedIDs(res); got["r27-no-commitment-beyond-task-bounds"] != historyID(t, input) || len(got) != 1 {
+		t.Fatalf("matched ids %v", got)
+	}
+	if !reflect.DeepEqual(rows, plainRows) {
+		t.Fatalf("the option changed the rows:\n got  %+v\n want %+v", rows, plainRows)
+	}
+}
