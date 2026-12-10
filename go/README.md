@@ -112,7 +112,7 @@ byte for byte to `guard/testdata/emit/golden/` by `TestGuardCheckGoldens`. It is
 `capsule-engine` rather than the `capsulectl-engine` plugin's `engine check`, which checks an
 `engine-ruleset/v0` and runs no pack.
 
-A Go caller that must run the same evaluation, for example to replay a check over a recorded input, calls `external.Check` (package `guard/external`) with the input, a pack id, the limits profile's bytes and the unchecked periods; the command itself calls it. `external.WithMatchedCapsuleID()` is the flag's equivalent, under the same limits.
+A Go caller that must run the same evaluation, for example to replay a check over a recorded input, calls `external.Check` (package `guard/external`) with the input, a pack id, the limits profile's bytes and the unchecked periods; the command itself calls it. `external.WithMatchedCapsuleID()` does the same as the flag, with the same rule: the id is for the host's own display only.
 
 ## Running it
 
