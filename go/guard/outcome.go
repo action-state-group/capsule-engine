@@ -284,6 +284,16 @@ func (c Constraint) EvidenceDigest() (string, bool, error) {
 	return d, err == nil, err
 }
 
+// MatchedInAnotherDeal is the earlier record dedupe matched in another deal:
+// dedupe's repeat there only, not one in the same deal. It can describe a deal
+// with another counterparty, so it is for the owner's own process.
+func (c Constraint) MatchedInAnotherDeal() (string, bool) {
+	if c.ID != "dedupe" || !c.asksApprover || c.matched == "" {
+		return "", false
+	}
+	return c.matched, true
+}
+
 // MatchedCapsuleID is the earlier record a dedupe failure matched.
 func (c Constraint) MatchedCapsuleID() (string, bool) {
 	return c.matched, c.matched != ""

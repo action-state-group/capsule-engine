@@ -67,7 +67,27 @@ type Finding struct {
 	Reason      string `json:"reason,omitempty"`
 	Limit       *int64 `json:"limit,omitempty"`
 	Value       *int64 `json:"value,omitempty"`
+	// MatchedCapsuleID is set only with WithMatchedCapsuleID, on dedupe's
+	// repeat in another deal: the earlier record's capsule id, from the
+	// history the caller sent. It is for the person's own display: never
+	// sealed, put in a reason or sent to a counterparty.
+	MatchedCapsuleID string `json:"matched_capsule_id,omitempty"`
 }
+
+// Option changes what Check and CheckRules put in the Result.
+type Option func(*options)
+
+type options struct{ matchedCapsuleID bool }
+
+// WithMatchedCapsuleID adds Finding.MatchedCapsuleID. It is off by default
+// because a host that validates the result against a closed schema without
+// the member refuses the whole result.
+func WithMatchedCapsuleID() Option { return func(o *options) { o.matchedCapsuleID = true } }
+
+// capsuleIDShape is the schema's pattern for matched_capsule_id. A history
+// record's capsule_id is not checked on the way in, so an id of another shape
+// is left out rather than failing the result.
+var capsuleIDShape = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Check evaluates input, one external-check-input/v0 document.
 //
@@ -83,8 +103,8 @@ type Finding struct {
 // of the input or the limits. A schema failure also names where it failed, and
 // that path can hold member names the input chose: redact it before logging or
 // forwarding it. (guard check escapes it to one line, which redacts nothing.)
-func Check(input []byte, packID string, limits []byte, unchecked []string) (Result, error) {
-	res, _, err := evaluate(input, packID, limits, unchecked)
+func Check(input []byte, packID string, limits []byte, unchecked []string, opts ...Option) (Result, error) {
+	res, _, err := evaluate(input, packID, limits, unchecked, opts)
 	return res, err
 }
 
@@ -116,8 +136,8 @@ func Check(input []byte, packID string, limits []byte, unchecked []string) (Resu
 // checks read, and for caps the key the window is summed under and the total
 // before this action. They are for the owner's own process, not for another
 // party.
-func CheckRules(input []byte, packID string, limits []byte, unchecked []string) (Result, []guard.RuleResult, error) {
-	res, rep, err := evaluate(input, packID, limits, unchecked)
+func CheckRules(input []byte, packID string, limits []byte, unchecked []string, opts ...Option) (Result, []guard.RuleResult, error) {
+	res, rep, err := evaluate(input, packID, limits, unchecked, opts)
 	if err != nil {
 		return Result{}, nil, err
 	}
@@ -142,7 +162,11 @@ func nothingCompared(rule guard.RuleResult) guard.RuleResult {
 
 // evaluate is the one evaluation behind Check and CheckRules: the Result and
 // the report it was made from. On any error both are zero.
-func evaluate(input []byte, packID string, limits []byte, unchecked []string) (Result, guard.CheckReport, error) {
+func evaluate(input []byte, packID string, limits []byte, unchecked []string, opts []Option) (Result, guard.CheckReport, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	fail := func(err error) (Result, guard.CheckReport, error) { return Result{}, guard.CheckReport{}, err }
 	if err := validateAgainst("external-check-input-v0.schema.json", input); err != nil {
 		return fail(err)
@@ -180,6 +204,7 @@ func evaluate(input []byte, packID string, limits []byte, unchecked []string) (R
 	// class of statement (guard.NoApprovalRecord).
 	e.WithoutApprovalRecords()
 	var rep guard.CheckReport
+	var matched string
 	if len(a.Unevaluable()) > 0 {
 		rep = e.ReportUnevaluable(a)
 	} else {
@@ -188,8 +213,16 @@ func evaluate(input []byte, packID string, limits []byte, unchecked []string) (R
 			return fail(errors.New("the record cannot be checked against the pack"))
 		}
 		rep = e.Report(a, d)
+		if c, ok := d.Constraint("dedupe"); ok && o.matchedCapsuleID {
+			if id, ok := c.MatchedInAnotherDeal(); ok && capsuleIDShape.MatchString(id) {
+				matched = id
+			}
+		}
 	}
 	res := resultOf(rep)
+	if matched != "" {
+		setMatched(res.Findings, p, matched)
+	}
 	if slices.Contains(unchecked, PeriodPerAction) && slices.Contains(unchecked, PeriodWindow) {
 		// Nothing of caps was compared (not even an amount was needed), so
 		// there is no caps finding of any kind.
@@ -203,6 +236,15 @@ func evaluate(input []byte, packID string, limits []byte, unchecked []string) (R
 		return fail(fmt.Errorf("the result this checker built does not validate (a defect, not an input fault): %w", err))
 	}
 	return res, rep, nil
+}
+
+// setMatched puts id on the failing findings of p's rules measured by dedupe.
+func setMatched(findings []Finding, p pack.Pack, id string) {
+	for i, f := range findings {
+		if f.Verdict == guard.VerdictFail && slices.ContainsFunc(p.Rules, func(r pack.Rule) bool { return r.ID == f.ID && r.Check == "dedupe" }) {
+			findings[i].MatchedCapsuleID = id
+		}
+	}
 }
 
 // withPersonLimits lays the profile raw over e. Its refusals name the step and
