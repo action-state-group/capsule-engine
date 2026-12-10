@@ -98,7 +98,7 @@ func TestCheckRulesCaps(t *testing.T) {
 func TestCheckRulesNoLimitCheckedChangesTheRowOnly(t *testing.T) {
 	in := read(t, filepath.Join(emitDir, "pay-history-under.json"))
 	res, rows := checkRules(t, in, nil, bothPeriods)
-	_, rep, err := evaluate(in, "", nil, bothPeriods)
+	_, rep, err := evaluate(in, "", nil, bothPeriods, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

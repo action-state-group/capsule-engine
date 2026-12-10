@@ -53,7 +53,14 @@ import (
 // was. Without the flag every period keeps the person's limit or the pack's
 // default, exactly as before. It is refused for a period the --limits file
 // also sets. The flag is the host's word, as --limits is.
-const guardCheckUsage = "usage: capsule-engine guard check [--pack ID] [--limits PROFILE.json] [--unchecked-caps per_action,window] < external-check-input.json"
+//
+// --matched-capsule-id adds matched_capsule_id to dedupe's finding for a
+// repeat in another deal: the earlier record's id from the history the host
+// sent, so it can show the person which deal that is. The engine puts it in no
+// reason; the host must not seal it or send it to a counterparty.
+// Without the flag the output has no such member, which a host with an older
+// closed schema would refuse.
+const guardCheckUsage = "usage: capsule-engine guard check [--pack ID] [--limits PROFILE.json] [--unchecked-caps per_action,window] [--matched-capsule-id] < external-check-input.json"
 
 func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("guard check", flag.ContinueOnError)
@@ -61,6 +68,7 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 	packID := fs.String("pack", "", "an embedded pack id")
 	limitsFile := fs.String("limits", "", "a policy-profile/v0 file of limits the host says the person set")
 	unchecked := fs.String("unchecked-caps", "", "caps periods the host says the person set no limit for, left unchecked: per_action, window, or both comma-separated")
+	matchedID := fs.Bool("matched-capsule-id", false, "add the matched record's capsule id to dedupe's repeat in another deal (local only)")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
 		return errors.New(guardCheckUsage)
 	}
@@ -84,7 +92,11 @@ func guardCheck(args []string, stdin io.Reader, stdout io.Writer) error {
 	if *unchecked != "" {
 		periods = strings.Split(*unchecked, ",")
 	}
-	res, err := external.Check(raw, *packID, limits, periods)
+	var opts []external.Option
+	if *matchedID {
+		opts = append(opts, external.WithMatchedCapsuleID())
+	}
+	res, err := external.Check(raw, *packID, limits, periods, opts...)
 	if err != nil {
 		return err
 	}

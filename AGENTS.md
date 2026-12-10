@@ -53,6 +53,10 @@ check reads. The profile-keyed payee target that `go/guard/record.go` builds is 
 and never appears in a reason or a report value; `go/guard/local_only_test.go` enforces this. A
 Go path added later that writes report or bundle output for another party needs the same
 share-boundary review, and a test that it refuses local-only fields, as a Python one does.
+One id of another deal does leave the checker: with `--matched-capsule-id` (off by default,
+capsule-engine#375), `guard check` names the record dedupe matched in another deal, to the host
+that sent that history, for its own display. The engine puts it in no reason and no rule row; the
+host must not seal or share it (capsulectl drops it, evidencebook#1472).
 
 ## The Go guard and the Python guard ship together
 

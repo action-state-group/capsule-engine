@@ -64,7 +64,7 @@ const exitUnusable = 2
 
 const usage = "usage: capsule-engine admission evaluate --pack FILE [--pack-id ID --digest SHA256] [--input FILE] [--admit FILE]" +
 	" | capsule-engine admission validate --pack FILE [--pack-id ID --digest SHA256]" +
-	" | capsule-engine guard check [--pack ID] [--limits PROFILE.json] [--unchecked-caps per_action,window]"
+	" | capsule-engine guard check [--pack ID] [--limits PROFILE.json] [--unchecked-caps per_action,window] [--matched-capsule-id]"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))

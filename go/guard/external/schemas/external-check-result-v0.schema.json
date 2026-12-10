@@ -116,6 +116,11 @@
           "value": {
             "description": "A failing money cap only, and only with `limit`: the amount the rule compared with the cap, an integer number in minor units of the deal's currency, greater than `limit`. A checker MUST omit it on any other finding. A string is never read as an amount.",
             "$ref": "#/$defs/scalar"
+          },
+          "matched_capsule_id": {
+            "description": "Included only when the caller asks for it, and only on the dedupe finding of a repeat (an action the history this check was given shows was already made in another deal): the capsule id of that earlier record, so the person's own client can show them that deal. Local only: it is never sealed, never put in the reason, and never in a counterparty or other shared copy; a checker MUST omit it on any other finding.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
           }
         }
       }

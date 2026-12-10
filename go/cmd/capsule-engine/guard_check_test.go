@@ -362,3 +362,28 @@ func TestGuardCheckUnreadableLimitsOrder(t *testing.T) {
 		t.Fatalf("empty file: exit %d, stdout %q, stderr %q", code, out, stderr)
 	}
 }
+
+// TestGuardCheckMatchedCapsuleID: the flag adds matched_capsule_id to a
+// repeat in another deal and nothing else; without it the output is the
+// golden, byte for byte (TestGuardCheckGoldens).
+func TestGuardCheckMatchedCapsuleID(t *testing.T) {
+	in, err := os.ReadFile(filepath.Join(emitDir, "pay-repeat-other-deal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(emitDir, "golden", "pay-repeat-other-deal.out.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := runGuardCheck(t, in, "--matched-capsule-id")
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	member := regexp.MustCompile(`,"matched_capsule_id":"[0-9a-f]{64}"`)
+	if n := len(member.FindAllString(out, -1)); n != 1 {
+		t.Fatalf("%d members in %s", n, out)
+	}
+	if got := member.ReplaceAllString(out, ""); got != string(want) {
+		t.Fatalf("the flag changed more than the member:\n got  %s\n want %s", got, want)
+	}
+}
