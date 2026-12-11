@@ -20,8 +20,12 @@ Secret schema (JSON):
                   match is exempt only when it is part of such a phrase carried
                   on the same line (narrow — keyed on the phrase, not the file).
 
+Output redaction: unless ``NEUTRALITY_REVEAL`` is truthy, a failing run prints
+one constant verdict: no term, file, line or count. CI never sets it, on any
+event, because the build logs are public. Set it only for a local run.
+
 Usage: python .github/neutrality_scan.py [ROOT=.]
-Exit 0 = clean; 1 = reserved vocabulary found (prints file:line); 2 = misconfig.
+Exit 0 = clean; 1 = reserved vocabulary found; 2 = misconfig.
 """
 from __future__ import annotations
 
@@ -34,6 +38,11 @@ from pathlib import Path
 SCAN_SUFFIXES = (
     ".py", ".go", ".md", ".rst", ".txt", ".xml", ".toml", ".cfg",
     ".yml", ".yaml", ".json",
+)
+
+WITHHELD_VERDICT = (
+    "neutrality: content check failed. Details are withheld from CI logs; "
+    "AGENTS.md says how a maintainer sees them."
 )
 
 
@@ -52,6 +61,13 @@ def _load_config() -> tuple[re.Pattern[str], tuple[str, ...]]:
     except json.JSONDecodeError as exc:
         print(f"error: NEUTRALITY_TERMS is not valid JSON: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
+    # A wrong shape must exit 2, not end in a traceback with a hit's exit code.
+    if not isinstance(cfg, dict) or not all(
+        isinstance(v, list) and all(isinstance(t, str) for t in v)
+        for v in (cfg.get(k, []) for k in ("substring", "word", "allow_phrases"))
+    ):
+        print("error: NEUTRALITY_TERMS must be a JSON object of string lists.", file=sys.stderr)
+        raise SystemExit(2)
     substring = tuple(cfg.get("substring", ()))
     word = tuple(cfg.get("word", ()))
     allow = tuple(p.lower() for p in cfg.get("allow_phrases", ()))
@@ -99,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
     pattern, allow = _load_config()
     offenders = scan(root, pattern, allow)
     if offenders:
+        if os.environ.get("NEUTRALITY_REVEAL", "").strip().lower() not in ("1", "true", "yes", "on"):
+            print(WITHHELD_VERDICT)
+            return 1
         print(f"NEUTRALITY VIOLATION: reserved vocabulary present ({len(offenders)} hit(s)):")
         for o in offenders:
             print(f"  {o}")
