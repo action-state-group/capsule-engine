@@ -20,8 +20,8 @@ Secret schema (JSON):
                   match is exempt only when it is part of such a phrase carried
                   on the same line (narrow — keyed on the phrase, not the file).
 
-Output redaction: unless ``NEUTRALITY_REVEAL`` is truthy, a failing run prints
-one constant verdict: no term, file, line or count. CI never sets it, on any
+Output redaction: unless ``NEUTRALITY_REVEAL`` is truthy, a run that finds a term
+prints one constant verdict: no term, file, line or count. CI never sets it, on any
 event, because the build logs are public. Set it only for a local run.
 
 Usage: python .github/neutrality_scan.py [ROOT=.]
