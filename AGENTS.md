@@ -24,6 +24,13 @@ skipped on the head, run `scripts/check.sh` with no argument, the full local che
 too, and about 450 MB of shallow clones, as the script's header says). A red run on main or a
 nightly opens a `ci-red` issue.
 
+## When the neutrality check fails
+
+CI logs are public, so on every event a `neutrality` run that finds a term says only that it
+failed, with no term, file or line. For the details, a maintainer who holds the term list runs `main`'s
+`.github/neutrality_scan.py` locally on a checkout of the commit that failed, with the list in
+`NEUTRALITY_TERMS` and `NEUTRALITY_REVEAL=true`, and does not paste the output anywhere public.
+
 ## Guard decisions with local-only fields stay on this machine
 
 Some fields are sealed into a guard decision's `asg_payload` only so that later checks on the same

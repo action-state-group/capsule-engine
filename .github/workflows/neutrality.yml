@@ -34,4 +34,8 @@ jobs:
       - name: Reserved-vocabulary neutrality scan (term list from secret)
         env:
           NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS }}
+          # Never print a matched term in CI: these logs are public, so on every
+          # event a hit prints one constant verdict. For the details, run the
+          # scanner locally (AGENTS.md).
+          NEUTRALITY_REVEAL: "false"
         run: python .github/neutrality_scan.py .
