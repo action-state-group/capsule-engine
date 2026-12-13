@@ -1,5 +1,7 @@
 # capsule-engine
 
+> **This code now lives in [evidencebook](https://github.com/action-state-group/evidencebook).** The engine, with its full history, is under `engine/` and its conformance vectors under `vectors/engine/` (imported in [evidencebook#1632](https://github.com/action-state-group/evidencebook/pull/1632), tracked in [evidencebook#1291](https://github.com/action-state-group/evidencebook/issues/1291)). Open issues were transferred there; file new issues and pull requests in evidencebook. This repository stays as it was at `8fe6572f6f40acef41354d98be83eb1cb7bcd8f1`.
+
 The thin single-node enforcement layer for AI agent actions: the guard that
 consumes compiled artifacts as data (never authors compile-time judgments
 itself), append-only fold compute over `capsule_emit.account`'s neutral
