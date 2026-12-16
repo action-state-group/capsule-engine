@@ -5,8 +5,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "capsule-engine"
-version = "0.4.0"
-description = "The thin single-node engine: guard, append-only fold compute, packs, policy activation, and the report computation for AI agent actions."
+version = "0.4.1"
+description = "Deprecated: moved to https://github.com/action-state-group/evidencebook (engine/python). The thin single-node engine: guard, append-only fold compute, packs, policy activation, and the report computation for AI agent actions."
 readme = "README.md"
 # typing.NotRequired (PEP 655) is 3.11 and later.
 requires-python = ">=3.11"
