@@ -5,6 +5,10 @@ module has its own changelog, `go/CHANGELOG.md`.
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-15
+
+- Deprecated (evidencebook#1290): the PyPI description now says the package moved to https://github.com/action-state-group/evidencebook, folder `engine/python`. This is the final release from this repository (0.4.1; the Go module's is go/v0.10.0).
+
 - Added (capsule-engine#348): `capsule-engine packs validate --pack DIR` loads a live pack with `load_pack_dir` and prints `{"kind": "live", "pack_id": ..., "definition_digest": ...}` (SHA-256 over the canonical definition, the digest a manifest's `PackRef.digest` cites), or exits 2 with `capsule-engine packs validate: pack refused: <reason code>: <message>` on one stderr line (`... pack could not be read: ...` for an unreadable file). The digest is computed inside that refusal, so a value the canonical form cannot hold is refused with its code, and a member of a type the loader does not check by name (a list for `holds_integration`) is refused as `malformed_pack` rather than printing a traceback. The loader now refuses a `pack-source.yaml` whose `obligations` is not a list (`malformed_pack`) or whose `requirement_tier` is not a string (`invalid_tier`); both raised `TypeError` before.
 
 - Removed (capsule-engine#343): the catalog packs `asg/eu-ai-act-obligations/0.1.1` and `asg/eu-ai-act-deterministic/0.1.0`, the TRACE field map `eu_ai_act_trace_field_map` and `scripts/generate_eu_ai_act_trace_fixtures.py`. The EU AI Act obligation rows now live in one pack, evidencebook-skills `eu-ai-act-obligations` 0.4.0 (evidencebook-skills#710, #721). The register compiler keeps the EU register as a test vector under `python/tests/fixtures/register-vectors/eu-ai-act-obligations/`, and the TRACE reader and attainment tests run on a neutral sample pack. The countersign profile id `asg/eu-ai-act-obligations/1` is unchanged.
