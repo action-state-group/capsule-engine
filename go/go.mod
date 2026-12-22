@@ -1,5 +1,4 @@
-// Deprecated: moved to github.com/action-state-group/evidencebook, engine/go (evidencebook#1291).
-// This repository is archived; use the evidencebook repository.
+// Deprecated: moved to github.com/action-state-group/actionstate/engine/go.
 module github.com/action-state-group/capsule-engine/go
 
 go 1.27.0
