@@ -5,6 +5,10 @@ and `portedDefinitions` (`guard/engine.go`).
 
 ## Unreleased
 
+## 0.10.1 — 2026-12-22
+
+- Deprecated (actionstate#1290): the module now lives at `github.com/action-state-group/actionstate/engine/go`; `go.mod` carries the `// Deprecated:` notice naming it. No code change. This is the final release from this repository.
+
 ## 0.10.0 — 2026-12-15
 
 - Deprecated (evidencebook#1290): the module path `github.com/action-state-group/capsule-engine/go` is deprecated; the engine now lives in `github.com/action-state-group/evidencebook`, folder `engine/go`. `go.mod` carries the `// Deprecated:` notice. This is the final release from this repository.

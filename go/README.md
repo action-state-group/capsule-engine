@@ -1,5 +1,7 @@
 # capsule-engine Go guard
 
+> **Deprecated.** This module has moved to `github.com/action-state-group/actionstate/engine/go`. v0.10.1 is the last release under this path and changes no code.
+
 `github.com/action-state-group/capsule-engine/go` is the Go implementation of
 this repository's guard. The Python package (`../python/capsule_engine`) is the
 reference; these packages decide the same actions the same way, and
